@@ -67,7 +67,7 @@ func TestActorJWTVerifierAuthenticatesIdentityAndRejectsForgery(t *testing.T) {
 
 func signActorJWT(t *testing.T, key *rsa.PrivateKey, claims map[string]any) string {
 	t.Helper()
-	header, err := json.Marshal(map[string]any{"alg": "RS256", "kid": "key-a", "typ": "JWT"})
+	header, err := json.Marshal(map[string]any{"alg": "RS256", "kid": "key-a"})
 	require.NoError(t, err)
 	payload, err := json.Marshal(claims)
 	require.NoError(t, err)

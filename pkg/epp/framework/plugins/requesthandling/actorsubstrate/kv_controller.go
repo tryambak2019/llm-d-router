@@ -48,8 +48,8 @@ type kvResponse struct {
 	SessionID string `json:"session_id"`
 }
 
-func newHTTPKVController(address string, timeout time.Duration, allowInsecure bool) (*httpKVController, error) {
-	return newHTTPKVControllerWithTLS(address, timeout, allowInsecure, nil)
+func newHTTPKVController(address string, allowInsecure bool) (*httpKVController, error) {
+	return newHTTPKVControllerWithTLS(address, time.Second, allowInsecure, nil)
 }
 
 func newHTTPKVControllerWithTLS(address string, timeout time.Duration, allowInsecure bool, tlsConfig *tls.Config) (*httpKVController, error) {

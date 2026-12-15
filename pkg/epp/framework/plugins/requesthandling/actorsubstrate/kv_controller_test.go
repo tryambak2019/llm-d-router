@@ -22,7 +22,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -39,11 +38,11 @@ func newLoopbackServer(t *testing.T, handler http.Handler) *httptest.Server {
 }
 
 func TestHTTPKVControllerRequiresTLSUnlessExplicitlyAllowed(t *testing.T) {
-	_, err := newHTTPKVController("http://controller.test", time.Second, false)
+	_, err := newHTTPKVController("http://controller.test", false)
 	require.ErrorContains(t, err, "must use HTTPS")
-	_, err = newHTTPKVController("controller.test", time.Second, true)
+	_, err = newHTTPKVController("controller.test", true)
 	require.ErrorContains(t, err, "absolute HTTP URL")
-	_, err = newHTTPKVController("https://controller.test", time.Second, false)
+	_, err = newHTTPKVController("https://controller.test", false)
 	require.ErrorContains(t, err, "requires an mTLS configuration")
 }
 
@@ -57,7 +56,7 @@ func TestHTTPKVControllerSendsBoundedSessionOperation(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"status":"applied","session_id":"session-a"}`))
 	}))
-	controller, err := newHTTPKVController(server.URL, time.Second, true)
+	controller, err := newHTTPKVController(server.URL, true)
 	require.NoError(t, err)
 
 	require.NoError(t, controller.Demote(t.Context(), "session-a"))
@@ -70,7 +69,7 @@ func TestHTTPKVControllerRejectsUnacknowledgedOperation(t *testing.T) {
 	server := newLoopbackServer(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
-	controller, err := newHTTPKVController(server.URL, time.Second, true)
+	controller, err := newHTTPKVController(server.URL, true)
 	require.NoError(t, err)
 
 	require.ErrorContains(t, controller.Prefetch(t.Context(), "session-a"), "HTTP 503")

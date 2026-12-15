@@ -217,7 +217,14 @@ func (j jwk) publicKey() (crypto.PublicKey, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &ecdsa.PublicKey{Curve: elliptic.P256(), X: new(big.Int).SetBytes(x), Y: new(big.Int).SetBytes(y)}, nil
+		if len(x) != 32 || len(y) != 32 {
+			return nil, errors.New("invalid P-256 key coordinates")
+		}
+		encoded := make([]byte, 1+len(x)+len(y))
+		encoded[0] = 4
+		copy(encoded[1:], x)
+		copy(encoded[1+len(x):], y)
+		return ecdsa.ParseUncompressedPublicKey(elliptic.P256(), encoded)
 	case "OKP":
 		if j.Curve != "Ed25519" {
 			return nil, errors.New("only Ed25519 OKP keys are supported")
