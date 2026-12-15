@@ -25,9 +25,15 @@ import (
 	"time"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
-const applyTopology2SignalMethod = "/substrate.ateapi.v1.Control/ApplyTopology2Signal"
+const (
+	applyTopology2SignalMethod = "/substrate.ateapi.v1.Control/ApplyTopology2Signal"
+	signalRetryInitial         = 100 * time.Millisecond
+	signalRetryMaximum         = 5 * time.Second
+)
 
 type signalTransport interface {
 	Publish(context.Context, *Topology2SignalRequest) (*Topology2SignalResponse, error)
@@ -77,10 +83,18 @@ type queuedSignalTransport struct {
 	transport signalTransport
 	timeout   time.Duration
 	queue     chan *Topology2SignalRequest
+	retryMin  time.Duration
+	retryMax  time.Duration
 }
 
 func newQueuedSignalTransport(transport signalTransport, timeout time.Duration) *queuedSignalTransport {
-	return &queuedSignalTransport{transport: transport, timeout: timeout, queue: make(chan *Topology2SignalRequest, triggerBufferSize)}
+	return &queuedSignalTransport{
+		transport: transport,
+		timeout:   timeout,
+		queue:     make(chan *Topology2SignalRequest, triggerBufferSize),
+		retryMin:  signalRetryInitial,
+		retryMax:  signalRetryMaximum,
+	}
 }
 
 func (q *queuedSignalTransport) enqueue(signal *Topology2SignalRequest) bool {
@@ -98,6 +112,7 @@ func (q *queuedSignalTransport) run(ctx context.Context, onError func(error)) {
 		case <-ctx.Done():
 			return
 		case signal := <-q.queue:
+			retry := q.retryMin
 			for {
 				callCtx, cancel := context.WithTimeout(ctx, q.timeout)
 				response, err := q.transport.Publish(callCtx, signal)
@@ -110,15 +125,38 @@ func (q *queuedSignalTransport) run(ctx context.Context, onError func(error)) {
 				} else {
 					onError(fmt.Errorf("topology-2 acknowledgement gap: expected sequence %d", response.GetExpectedSequence()))
 				}
-				timer := time.NewTimer(100 * time.Millisecond)
+				// Authentication and authorization failures can be repaired by
+				// certificate or policy rotation, so retain the ordered signal.
+				// Start those permanent-looking failures at the capped interval;
+				// transient failures back off exponentially to the same cap.
+				if isPermanentSignalError(err) {
+					retry = q.retryMax
+				}
+				timer := time.NewTimer(retry)
 				select {
 				case <-ctx.Done():
 					timer.Stop()
 					return
 				case <-timer.C:
 				}
+				if retry < q.retryMax {
+					retry *= 2
+					if retry > q.retryMax {
+						retry = q.retryMax
+					}
+				}
 			}
 		}
+	}
+}
+
+func isPermanentSignalError(err error) bool {
+	switch status.Code(err) {
+	case codes.InvalidArgument, codes.NotFound, codes.AlreadyExists, codes.PermissionDenied,
+		codes.Unauthenticated, codes.FailedPrecondition, codes.Unimplemented:
+		return true
+	default:
+		return false
 	}
 }
 

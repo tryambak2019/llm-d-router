@@ -33,10 +33,48 @@ import (
 
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials"
+	"google.golang.org/grpc/status"
 )
 
 type topology2SignalTestServer interface{}
+
+type failingSignalTransport struct {
+	err      error
+	attempts chan time.Time
+}
+
+func (f *failingSignalTransport) Publish(context.Context, *Topology2SignalRequest) (*Topology2SignalResponse, error) {
+	f.attempts <- time.Now()
+	return nil, f.err
+}
+
+func TestQueuedSignalTransportBacksOffPermanentFailure(t *testing.T) {
+	transport := &failingSignalTransport{
+		err:      status.Error(codes.PermissionDenied, "not authorized"),
+		attempts: make(chan time.Time, 3),
+	}
+	queued := newQueuedSignalTransport(transport, time.Second)
+	queued.retryMin = time.Millisecond
+	queued.retryMax = 25 * time.Millisecond
+	require.True(t, queued.enqueue(&Topology2SignalRequest{Id: "signal-a", Sequence: 1}))
+
+	ctx, cancel := context.WithCancel(t.Context())
+	t.Cleanup(cancel)
+	go queued.run(ctx, func(error) {})
+	first := <-transport.attempts
+	second := <-transport.attempts
+	cancel()
+	require.GreaterOrEqual(t, second.Sub(first), 20*time.Millisecond)
+}
+
+func TestPermanentSignalErrorClassification(t *testing.T) {
+	require.True(t, isPermanentSignalError(status.Error(codes.Unauthenticated, "expired")))
+	require.True(t, isPermanentSignalError(status.Error(codes.InvalidArgument, "bad signal")))
+	require.False(t, isPermanentSignalError(status.Error(codes.Unavailable, "retry")))
+	require.False(t, isPermanentSignalError(context.DeadlineExceeded))
+}
 
 func TestGRPCSignalTransportUsesMutualTLSAndRoundTrips(t *testing.T) {
 	ca, caKey, caPEM := testCA(t)
