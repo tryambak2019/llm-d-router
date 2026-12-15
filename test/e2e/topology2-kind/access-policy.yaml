@@ -1,0 +1,7 @@
+metadata:
+  name: default
+bindings:
+- role: viewer
+  members:
+  - user:spiffe://cluster.local/ns/topology2/sa/topology2-epp
+

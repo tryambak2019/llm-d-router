@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: topology2-vllm
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: topology2-vllm
+  template:
+    metadata:
+      labels:
+        app: topology2-vllm
+    spec:
+      containers:
+      - name: modelserver
+        image: docker.io/vllm/vllm-openai:v0.26.0
+        imagePullPolicy: IfNotPresent
+        command: ["vllm", "serve"]
+        args:
+        - Qwen/Qwen3-0.6B
+        - --host=0.0.0.0
+        - --port=8000
+        - --enable-prefix-caching
+        - --kv-transfer-config
+        - '{"kv_connector":"OffloadingConnector","kv_role":"kv_both","kv_connector_extra_config":{"cpu_bytes_to_use":25769803776}}'
+        env:
+        - name: USER
+          value: llm-d
+        ports:
+        - name: http
+          containerPort: 8000
+        resources:
+          requests:
+            cpu: "2"
+            memory: 32Gi
+            nvidia.com/gpu: "1"
+          limits:
+            cpu: "4"
+            memory: 40Gi
+            nvidia.com/gpu: "1"
+        readinessProbe:
+          httpGet:
+            path: /health
+            port: http
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 60
+        volumeMounts:
+        - name: dshm
+          mountPath: /dev/shm
+      volumes:
+      - name: dshm
+        emptyDir:
+          medium: Memory
+          sizeLimit: 8Gi
+
