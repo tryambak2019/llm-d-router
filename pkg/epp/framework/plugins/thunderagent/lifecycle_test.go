@@ -20,6 +20,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/prometheus/client_golang/prometheus/testutil"
 	"github.com/stretchr/testify/require"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 )
@@ -57,4 +58,16 @@ func TestLifecycleAccounting(t *testing.T) {
 	a.MarkIdle("missing")
 	require.NotContains(t, a.mgr.sessions, "session-a")
 	require.NotContains(t, ep.sessions, "session-a")
+	require.Equal(t, float64(1), testutil.ToFloat64(
+		a.metrics.lifecycleOperations.WithLabelValues("mark_idle", "applied"),
+	))
+	require.Equal(t, float64(1), testutil.ToFloat64(
+		a.metrics.lifecycleOperations.WithLabelValues("mark_active", "applied"),
+	))
+	require.Equal(t, float64(1), testutil.ToFloat64(
+		a.metrics.lifecycleOperations.WithLabelValues("release", "applied"),
+	))
+	require.Equal(t, float64(1), testutil.ToFloat64(
+		a.metrics.lifecycleOperations.WithLabelValues("release", "unknown_session"),
+	))
 }

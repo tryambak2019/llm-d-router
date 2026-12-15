@@ -79,6 +79,7 @@ type reconciler struct {
 	spaces   map[string]struct{}
 	bindings int
 	limit    int
+	metrics  *substrateMetrics
 }
 
 func newReconciler(reader Reader, accounting Accounting, limit ...int) *reconciler {
@@ -92,6 +93,7 @@ func newReconciler(reader Reader, accounting Accounting, limit ...int) *reconcil
 		sessions:   make(map[actorKey]map[string]struct{}),
 		spaces:     make(map[string]struct{}),
 		limit:      maxBindings,
+		metrics:    newSubstrateMetrics(),
 	}
 }
 
@@ -124,13 +126,17 @@ func (r *reconciler) bind(actor agentidentity.AgentSubstrateIdentity, sessionID 
 func (r *reconciler) get(ctx context.Context, actor agentidentity.AgentSubstrateIdentity) error {
 	got, err := r.reader.GetActor(ctx, actor.Atespace, actor.ActorName)
 	if errors.Is(err, ErrActorNotFound) {
+		r.metrics.requests.WithLabelValues("get_actor", "not_found").Inc()
 		r.release(keyFor(actor))
 		return nil
 	}
 	if err != nil {
+		r.metrics.requests.WithLabelValues("get_actor", "error").Inc()
 		return err
 	}
+	r.metrics.requests.WithLabelValues("get_actor", "success").Inc()
 	if got.Identity.ActorUID != actor.ActorUID {
+		r.metrics.reconciliations.WithLabelValues("uid", "mismatch").Inc()
 		r.release(keyFor(actor))
 		return nil
 	}
@@ -149,8 +155,10 @@ func (r *reconciler) list(ctx context.Context) error {
 	for _, atespace := range spaces {
 		actors, err := r.reader.ListActors(ctx, atespace)
 		if err != nil {
+			r.metrics.requests.WithLabelValues("list_actors", "error").Inc()
 			return fmt.Errorf("list actors in %q: %w", atespace, err)
 		}
+		r.metrics.requests.WithLabelValues("list_actors", "success").Inc()
 		seen := make(map[actorKey]Actor, len(actors))
 		for _, actor := range actors {
 			seen[keyFor(actor.Identity)] = actor
@@ -175,10 +183,13 @@ func (r *reconciler) apply(actor Actor) {
 		switch actor.State {
 		case ActorStateResuming, ActorStateRunning:
 			r.accounting.MarkActive(sessionID)
+			r.metrics.reconciliations.WithLabelValues("mark_active", "applied").Inc()
 		case ActorStateSuspended:
 			r.accounting.MarkIdle(sessionID)
+			r.metrics.reconciliations.WithLabelValues("mark_idle", "applied").Inc()
 		case ActorStateCrashed, ActorStateDeleting:
 			r.accounting.Release(sessionID)
+			r.metrics.reconciliations.WithLabelValues("release", "applied").Inc()
 		}
 	}
 	if actor.State == ActorStateCrashed || actor.State == ActorStateDeleting {
@@ -202,8 +213,13 @@ func (r *reconciler) missing(atespace string, seen map[actorKey]Actor) []actorKe
 }
 
 func (r *reconciler) release(k actorKey) {
-	for _, sessionID := range r.copySessions(k) {
+	sessions := r.copySessions(k)
+	for _, sessionID := range sessions {
 		r.accounting.Release(sessionID)
+		r.metrics.reconciliations.WithLabelValues("release", "applied").Inc()
+	}
+	if len(sessions) == 0 {
+		r.metrics.reconciliations.WithLabelValues("release", "unknown_actor").Inc()
 	}
 	r.forget(k)
 }

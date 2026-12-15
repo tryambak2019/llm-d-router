@@ -32,6 +32,7 @@ router:
           name: actor-session-identity
           parameters:
             agentSubstrateIdentity: {}
+            metrics: true
             additionalSessionHeaders:
             - x-session-id
         - type: thunder-agent

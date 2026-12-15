@@ -34,6 +34,7 @@ var _ SessionAccounting = &ThunderAgent{}
 // remains paused until its next turn passes ThunderAgent's normal fit check.
 func (a *ThunderAgent) MarkActive(sessionID string) {
 	if sessionID == "" {
+		a.metrics.lifecycleOperations.WithLabelValues("mark_active", "empty").Inc()
 		return
 	}
 	a.mgr.mu.Lock()
@@ -41,7 +42,10 @@ func (a *ThunderAgent) MarkActive(sessionID string) {
 	if s := a.mgr.sessions[sessionID]; s != nil {
 		s.lifecycleIdle = false
 		s.lastActivity = time.Now()
+		a.metrics.lifecycleOperations.WithLabelValues("mark_active", "applied").Inc()
+		return
 	}
+	a.metrics.lifecycleOperations.WithLabelValues("mark_active", "unknown_session").Inc()
 }
 
 // MarkIdle records that the authoritative actor is suspended. A quiescent
@@ -49,6 +53,7 @@ func (a *ThunderAgent) MarkActive(sessionID string) {
 // grace period. In-flight work and live reservations remain protected.
 func (a *ThunderAgent) MarkIdle(sessionID string) {
 	if sessionID == "" {
+		a.metrics.lifecycleOperations.WithLabelValues("mark_idle", "empty").Inc()
 		return
 	}
 	a.mgr.mu.Lock()
@@ -56,16 +61,25 @@ func (a *ThunderAgent) MarkIdle(sessionID string) {
 	if s := a.mgr.sessions[sessionID]; s != nil {
 		s.lifecycleIdle = true
 		s.lastActivity = time.Now()
+		a.metrics.lifecycleOperations.WithLabelValues("mark_idle", "applied").Inc()
+		return
 	}
+	a.metrics.lifecycleOperations.WithLabelValues("mark_idle", "unknown_session").Inc()
 }
 
 // Release removes a session from the ThunderAgent ledger. Releasing an
 // unknown or already-released session is a no-op.
 func (a *ThunderAgent) Release(sessionID string) {
 	if sessionID == "" {
+		a.metrics.lifecycleOperations.WithLabelValues("release", "empty").Inc()
 		return
 	}
 	a.mgr.mu.Lock()
 	defer a.mgr.mu.Unlock()
+	if a.mgr.sessions[sessionID] == nil {
+		a.metrics.lifecycleOperations.WithLabelValues("release", "unknown_session").Inc()
+		return
+	}
 	a.mgr.removeLocked(sessionID)
+	a.metrics.lifecycleOperations.WithLabelValues("release", "applied").Inc()
 }

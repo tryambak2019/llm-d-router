@@ -115,6 +115,7 @@ type Plugin struct {
 	interval   time.Duration
 	timeout    time.Duration
 	triggers   chan agentidentity.AgentSubstrateIdentity
+	metrics    *substrateMetrics
 }
 
 // Factory builds the production mTLS client and starts reconciliation for the
@@ -142,18 +143,26 @@ func Factory(name string, rawParameters *json.Decoder, handle fwkplugin.Handle) 
 		return nil, err
 	}
 	p := newPlugin(name, reader, accounting, cfg.ReconciliationInterval.Duration, cfg.RequestTimeout.Duration, cfg.MaxBindings)
+	if err := p.metrics.register(handle.Metrics()); err != nil {
+		_ = reader.Close()
+		return nil, fmt.Errorf("%s: register metrics: %w", PluginType, err)
+	}
 	go p.run(handle.Context())
 	return p, nil
 }
 
 func newPlugin(name string, reader closeReader, accounting Accounting, interval, timeout time.Duration, maxBindings int) *Plugin {
+	pluginMetrics := newSubstrateMetrics()
+	r := newReconciler(reader, accounting, maxBindings)
+	r.metrics = pluginMetrics
 	return &Plugin{
 		typedName:  fwkplugin.TypedName{Type: PluginType, Name: name},
-		reconciler: newReconciler(reader, accounting, maxBindings),
+		reconciler: r,
 		reader:     reader,
 		interval:   interval,
 		timeout:    timeout,
 		triggers:   make(chan agentidentity.AgentSubstrateIdentity, triggerBufferSize),
+		metrics:    pluginMetrics,
 	}
 }
 
@@ -172,18 +181,23 @@ func (p *Plugin) Consumes() fwkplugin.DataDependencies {
 func (p *Plugin) RequestHeader(_ context.Context, request *fwksched.InferenceRequest) error {
 	sessionID, ok := fwksched.ReadRequestAttribute[string](request, agentidentity.AgentIdentityKey)
 	if !ok || sessionID == "" {
+		p.metrics.reconciliations.WithLabelValues("bind", "missing_session").Inc()
 		return nil
 	}
 	actor, ok := fwksched.ReadRequestAttribute[agentidentity.AgentSubstrateIdentity](request, agentidentity.AgentSubstrateIdentityKey)
 	if !ok {
+		p.metrics.reconciliations.WithLabelValues("bind", "missing_actor").Inc()
 		return nil
 	}
 	if err := p.reconciler.bind(actor, sessionID); err != nil {
+		p.metrics.reconciliations.WithLabelValues("bind", "rejected").Inc()
 		return fmt.Errorf("%s: bind actor lifecycle: %w", PluginType, err)
 	}
+	p.metrics.reconciliations.WithLabelValues("bind", "accepted").Inc()
 	select {
 	case p.triggers <- actor:
 	default:
+		p.metrics.reconciliations.WithLabelValues("trigger", "dropped").Inc()
 	}
 	return nil
 }
