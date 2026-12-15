@@ -54,7 +54,7 @@ type Config struct {
 	ServerName                 string          `json:"serverName"`
 	CAFile                     string          `json:"caFile"`
 	ClientCredentialBundleFile string          `json:"clientCredentialBundleFile"`
-	AccountingPlugin           string          `json:"accountingPlugin"`
+	AccountingPlugin           string          `json:"accountingPlugin" pluginRef:""`
 	KVControllerAddress        string          `json:"kvControllerAddress"`
 	KVControllerServerName     string          `json:"kvControllerServerName"`
 	KVControllerAllowInsecure  bool            `json:"kvControllerAllowInsecureHTTP"`
@@ -118,6 +118,18 @@ type capacityObserver interface {
 	Topology2Saturated() bool
 }
 
+// ConfigParser exposes the accounting plugin reference to the configuration
+// loader so Thunder is constructed before this plugin's Factory runs.
+func ConfigParser(rawParameters *json.Decoder, _ fwkplugin.Handle) (any, error) {
+	var cfg Config
+	if rawParameters != nil {
+		if err := rawParameters.Decode(&cfg); err != nil {
+			return nil, fmt.Errorf("%s: decode parameters: %w", PluginType, err)
+		}
+	}
+	return &cfg, nil
+}
+
 // Plugin binds authenticated request sessions to actors and reconciles their
 // accounting from authoritative Agent Substrate reads.
 type Plugin struct {
@@ -138,12 +150,11 @@ type Plugin struct {
 // Factory builds the production mTLS client and starts reconciliation for the
 // EPP lifetime. The named accounting plugin must be a ThunderAgent instance.
 func Factory(name string, rawParameters *json.Decoder, handle fwkplugin.Handle) (fwkplugin.Plugin, error) {
-	var cfg Config
-	if rawParameters != nil {
-		if err := rawParameters.Decode(&cfg); err != nil {
-			return nil, fmt.Errorf("%s: decode parameters: %w", PluginType, err)
-		}
+	parsed, err := ConfigParser(rawParameters, handle)
+	if err != nil {
+		return nil, err
 	}
+	cfg := *parsed.(*Config)
 	cfg.defaults()
 	if err := cfg.validate(); err != nil {
 		return nil, fmt.Errorf("%s: invalid parameters: %w", PluginType, err)

@@ -1113,7 +1113,8 @@ func (r *Runner) registerInTreePlugins() {
 	// register request header processor plugins
 	// Alpha
 	fwkplugin.Register(agentidentity.PluginType, fwkplugin.StabilityAlpha, agentidentity.PluginFactory)
-	fwkplugin.Register(actorsubstrate.PluginType, fwkplugin.StabilityAlpha, actorsubstrate.Factory)
+	fwkplugin.RegisterWithPluginDependencies(actorsubstrate.PluginType, fwkplugin.StabilityAlpha,
+		actorsubstrate.Factory, actorsubstrate.ConfigParser)
 	fwkplugin.Register(agentlineage.PluginType, fwkplugin.StabilityAlpha, agentlineage.PluginFactory)
 	fwkplugin.Register(outlenbucket.PluginType, fwkplugin.StabilityAlpha, outlenbucket.PluginFactory)
 	fwkplugin.Register(qoscontract.PluginType, fwkplugin.StabilityAlpha, qoscontract.PluginFactory)
