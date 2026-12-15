@@ -21,6 +21,8 @@ package agentidentity
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -55,6 +57,20 @@ var ThreadIDKey = plugin.NewDataKey("thread-id", "")
 // on a root thread; an absent or empty read means root.
 var ParentThreadIDKey = plugin.NewDataKey("parent-thread-id", "")
 
+// AgentSubstrateIdentityKey carries the authenticated actor coordinates used
+// to derive AgentIdentityKey. It is only published when the operator enables
+// AgentSubstrateIdentity and the trusted ingress supplies all three headers.
+var AgentSubstrateIdentityKey = plugin.NewDataKey("agent-substrate-identity", "")
+
+// AgentSubstrateIdentity names one immutable Agent Substrate actor generation.
+// UID prevents a deleted and recreated actor with the same name from inheriting
+// the former actor's accounting state.
+type AgentSubstrateIdentity struct {
+	Atespace  string
+	ActorName string
+	ActorUID  string
+}
+
 const (
 	PluginType              = "agent-identity"
 	ClaudeCodeSessionHeader = "x-claude-code-session-id"
@@ -78,6 +94,12 @@ const (
 	// harness headers.
 	StandardThreadHeader       = "x-llm-d-thread-id"
 	StandardParentThreadHeader = "x-llm-d-parent-thread-id"
+	// These headers are an internal trusted-ingress contract. Deployments must
+	// strip caller-supplied values and inject them only after authenticating the
+	// Agent Substrate actor JWT.
+	AgentSubstrateAtespaceHeader  = "x-llm-d-agent-substrate-atespace"
+	AgentSubstrateActorNameHeader = "x-llm-d-agent-substrate-actor-name"
+	AgentSubstrateActorUIDHeader  = "x-llm-d-agent-substrate-actor-uid"
 	// Claude Code: a sub-agent sends its agent id; a nested one also sends
 	// the parent's. The main thread sends neither.
 	ClaudeCodeAgentHeader       = "x-claude-code-agent-id"
@@ -146,6 +168,18 @@ type Parameters struct {
 	// false. Only one
 	// agent-identity instance per EPP may enable it.
 	Metrics bool `json:"metrics,omitempty"`
+	// AgentSubstrateIdentity enables actor-scoped session keys from headers
+	// injected by a trusted ingress after it verifies the actor JWT. Enabling
+	// this on an ingress that does not strip caller values is unsafe.
+	AgentSubstrateIdentity *AgentSubstrateIdentityParameters `json:"agentSubstrateIdentity,omitempty"`
+}
+
+// AgentSubstrateIdentityParameters configures trusted actor identity headers.
+// Empty fields use the standard x-llm-d-agent-substrate-* names.
+type AgentSubstrateIdentityParameters struct {
+	AtespaceHeader  string `json:"atespaceHeader,omitempty"`
+	ActorNameHeader string `json:"actorNameHeader,omitempty"`
+	ActorUIDHeader  string `json:"actorUIDHeader,omitempty"`
 }
 
 // PluginFactory is the factory function for the agent identity plugin.
@@ -168,6 +202,13 @@ func PluginFactory(name string, rawParameters *json.Decoder, handle plugin.Handl
 		parentThreadHeaders: mergeHeaders(params.AdditionalParentThreadHeaders, defaultParentThreadHeaders),
 		silent:              silent,
 	}
+	if params.AgentSubstrateIdentity != nil {
+		p.actorHeaders = actorIdentityHeaders{
+			atespace:  headerOrDefault(params.AgentSubstrateIdentity.AtespaceHeader, AgentSubstrateAtespaceHeader),
+			actorName: headerOrDefault(params.AgentSubstrateIdentity.ActorNameHeader, AgentSubstrateActorNameHeader),
+			actorUID:  headerOrDefault(params.AgentSubstrateIdentity.ActorUIDHeader, AgentSubstrateActorUIDHeader),
+		}
+	}
 	if params.Metrics {
 		var reg prometheus.Registerer
 		if handle != nil {
@@ -187,6 +228,19 @@ func PluginFactory(name string, rawParameters *json.Decoder, handle plugin.Handl
 		}
 	}
 	return p, nil
+}
+
+func headerOrDefault(header, fallback string) string {
+	if header = strings.TrimSpace(header); header == "" {
+		return fallback
+	}
+	return strings.ToLower(header)
+}
+
+type actorIdentityHeaders struct {
+	atespace  string
+	actorName string
+	actorUID  string
 }
 
 // mergeHeaders returns extras followed by defaults, lowercased. Request headers
@@ -217,6 +271,7 @@ type Plugin struct {
 	priorityHeaders     []string
 	threadHeaders       []string
 	parentThreadHeaders []string
+	actorHeaders        actorIdentityHeaders
 	// silent is publishIdentity: false. The zero value publishes, as before.
 	silent bool
 
@@ -244,14 +299,22 @@ func (p *Plugin) Produces() map[plugin.DataKey]any {
 		return nil
 	}
 	return map[plugin.DataKey]any{
-		AgentIdentityKey:  "",
-		ThreadIDKey:       "",
-		ParentThreadIDKey: "",
+		AgentIdentityKey:          "",
+		ThreadIDKey:               "",
+		ParentThreadIDKey:         "",
+		AgentSubstrateIdentityKey: AgentSubstrateIdentity{},
 	}
 }
 
 func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceRequest) error {
 	sessionHeader, session := p.resolveSession(request.Headers)
+	actor, actorPresent, err := p.resolveActor(request.Headers)
+	if err != nil {
+		return err
+	}
+	if actorPresent {
+		session = deriveActorKey(actor, "session", session)
+	}
 	if p.requests != nil {
 		p.observe(request.Headers, sessionHeader, session)
 	}
@@ -260,6 +323,9 @@ func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceR
 	}
 	if session != "" {
 		request.PutAttribute(AgentIdentityKey, session)
+	}
+	if actorPresent {
+		request.PutAttribute(AgentSubstrateIdentityKey, actor)
 	}
 
 	thread, threadHeader := "", ""
@@ -272,6 +338,8 @@ func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceR
 	if thread == "" {
 		// No thread header: the session is the only thread.
 		thread = session
+	} else if actorPresent {
+		thread = deriveActorKey(actor, "thread", thread)
 	}
 	if thread == "" {
 		return nil
@@ -285,6 +353,9 @@ func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceR
 			break
 		}
 	}
+	if parent != "" && actorPresent {
+		parent = deriveActorKey(actor, "thread", parent)
+	}
 	if parent == "" && threadHeader == ClaudeCodeAgentHeader {
 		// A Claude Code sub-agent with no parent header is a depth-1 child
 		// of the main thread, whose thread id is the session id.
@@ -294,6 +365,41 @@ func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceR
 		request.PutAttribute(ParentThreadIDKey, parent)
 	}
 	return nil
+}
+
+func (p *Plugin) resolveActor(headers map[string]string) (AgentSubstrateIdentity, bool, error) {
+	if p.actorHeaders.atespace == "" {
+		return AgentSubstrateIdentity{}, false, nil
+	}
+	actor := AgentSubstrateIdentity{
+		Atespace:  strings.TrimSpace(headers[p.actorHeaders.atespace]),
+		ActorName: strings.TrimSpace(headers[p.actorHeaders.actorName]),
+		ActorUID:  strings.TrimSpace(headers[p.actorHeaders.actorUID]),
+	}
+	set := 0
+	for _, value := range []string{actor.Atespace, actor.ActorName, actor.ActorUID} {
+		if value != "" {
+			set++
+		}
+	}
+	if set == 0 {
+		return AgentSubstrateIdentity{}, false, nil
+	}
+	if set != 3 {
+		return AgentSubstrateIdentity{}, false, errors.New("agent-identity: incomplete trusted Agent Substrate identity headers")
+	}
+	return actor, true, nil
+}
+
+// deriveActorKey returns a bounded opaque key over an immutable actor identity
+// and a client-provided leaf. Length framing makes the input unambiguous.
+func deriveActorKey(actor AgentSubstrateIdentity, kind, leaf string) string {
+	h := sha256.New()
+	for _, part := range []string{"llm-d-agent-substrate-key-v1", actor.Atespace, actor.ActorUID, kind, leaf} {
+		_, _ = fmt.Fprintf(h, "%d:", len(part))
+		_, _ = h.Write([]byte(part))
+	}
+	return "as1:" + base64.RawURLEncoding.EncodeToString(h.Sum(nil))
 }
 
 // resolveSession returns the first priority header with a non-empty trimmed

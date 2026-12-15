@@ -78,6 +78,12 @@ type session struct {
 	// the session stops counting against its endpoint, and its next turn
 	// must pass the fit check again before it dispatches.
 	paused bool
+	// lifecycleIdle is authoritative actor lifecycle state. It is set when
+	// Agent Substrate reports the actor suspended and cleared when the actor
+	// becomes active again. Unlike paused, it does not claim that the model
+	// server has discarded or restored KV; it only makes quiescent accounting
+	// immediately reclaimable.
+	lifecycleIdle bool
 	// Until reservedUntil, a session whose turn Pick has dispatched but
 	// PreRequest has not yet charged counts reservedTokens against its
 	// endpoint.
@@ -144,7 +150,7 @@ func (p *endpointState) occupancy(now time.Time) float64 {
 // and has been idle for at least idleGracePeriod since its last response.
 func (m *sessionManager) reclaimableLocked(s *session, now time.Time) bool {
 	return s.turnCount > 0 && !s.paused && !now.Before(s.reservedUntil) && s.inflightTokens == 0 &&
-		now.Sub(s.lastResponseAt) >= m.idleGracePeriod
+		(s.lifecycleIdle || now.Sub(s.lastResponseAt) >= m.idleGracePeriod)
 }
 
 // idleSessionsLocked returns the endpoint's sessions whose room can be

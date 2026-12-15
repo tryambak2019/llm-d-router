@@ -1,0 +1,98 @@
+router:
+  fullnameOverride: topology2
+  modelServers:
+    type: vllm
+    protocol: http
+    matchLabels:
+      app: topology2-vllm
+    targetPorts:
+      - number: 8000
+  inferencePool:
+    create: true
+    failureMode: FailClose
+  epp:
+    replicas: 1
+    image:
+      registry: localhost
+      repository: llm-d-router-epp
+      tag: topology2
+      pullPolicy: IfNotPresent
+    flags:
+      allow-experimental-plugins: "true"
+      v: "4"
+    pluginsConfigFile: topology2.yaml
+    pluginsCustomConfig:
+      topology2.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        featureGates:
+        - flowControl
+        plugins:
+        - type: agent-identity
+          name: actor-session-identity
+          parameters:
+            agentSubstrateIdentity: {}
+            metrics: true
+            additionalSessionHeaders:
+            - x-session-id
+        - type: thunder-agent
+          name: thunder
+          parameters:
+            fallbackCapacityTokens: 4194304
+            usableCapacityRatio: 1.0
+            idleGracePeriod: 30s
+            forceAdmitTimeout: 5m
+        - type: agent-substrate-lifecycle
+          name: actor-lifecycle
+          parameters:
+            accountingPlugin: thunder
+            address: api.ate-system.svc:443
+            serverName: api.ate-system.svc
+            caFile: /var/run/agent-substrate/servicedns-ca/trust-bundle.pem
+            clientCredentialBundleFile: /var/run/agent-substrate/identity/credential-bundle.pem
+            reconciliationInterval: 5s
+            requestTimeout: 3s
+            maxBindings: 100000
+        flowControl:
+          defaultRequestTTL: 0s
+          saturationDetector:
+            pluginRef: thunder
+          defaultPriorityBand:
+            fairnessPolicyRef: thunder
+    volumes:
+    - name: agent-substrate-identity
+      projected:
+        sources:
+        - podCertificate:
+            signerName: podidentity.podcert.ate.dev/identity
+            keyType: ECDSAP256
+            credentialBundlePath: credential-bundle.pem
+    - name: agent-substrate-servicedns-ca
+      projected:
+        sources:
+        - clusterTrustBundle:
+            signerName: servicedns.podcert.ate.dev/identity
+            labelSelector:
+              matchLabels:
+                podcert.ate.dev/canarying: live
+            path: trust-bundle.pem
+    volumeMounts:
+    - name: agent-substrate-identity
+      mountPath: /var/run/agent-substrate/identity
+      readOnly: true
+    - name: agent-substrate-servicedns-ca
+      mountPath: /var/run/agent-substrate/servicedns-ca
+      readOnly: true
+    resources:
+      requests:
+        cpu: 250m
+        memory: 256Mi
+      limits:
+        memory: 1Gi
+  proxy:
+    enabled: true
+    mode: sidecar
+    failOpen: false
+  monitoring:
+    prometheus:
+      enabled: false

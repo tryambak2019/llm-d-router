@@ -36,6 +36,7 @@ type thunderMetrics struct {
 	pauses               prometheus.Counter
 	resumes              prometheus.Counter
 	starvationPromotions prometheus.Counter
+	lifecycleOperations  *prometheus.CounterVec
 }
 
 func newThunderMetrics(mgr *sessionManager) *thunderMetrics {
@@ -66,6 +67,11 @@ func newThunderMetrics(mgr *sessionManager) *thunderMetrics {
 			Name:      "thunder_agent_starvation_promotions_total",
 			Help:      metricsutil.HelpMsgWithStability("Queue heads force-admitted ahead of class, size, and fit by the starvation backstop.", compbasemetrics.ALPHA),
 		}),
+		lifecycleOperations: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Subsystem: eppmetrics.LLMDRouterEndpointPickerSubsystem,
+			Name:      "thunder_agent_lifecycle_operations_total",
+			Help:      metricsutil.HelpMsgWithStability("Authoritative actor lifecycle accounting operations, by operation and bounded outcome.", compbasemetrics.ALPHA),
+		}, []string{"operation", "outcome"}),
 	}
 }
 
@@ -77,6 +83,7 @@ func (m *thunderMetrics) register(reg prometheus.Registerer) error {
 		registerOrReuse(reg, &m.pauses),
 		registerOrReuse(reg, &m.resumes),
 		registerOrReuse(reg, &m.starvationPromotions),
+		registerOrReuse(reg, &m.lifecycleOperations),
 	)
 }
 

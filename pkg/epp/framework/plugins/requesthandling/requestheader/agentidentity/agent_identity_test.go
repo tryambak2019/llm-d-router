@@ -275,6 +275,95 @@ func TestRequestHeader_CustomHeader(t *testing.T) {
 	}
 }
 
+func TestRequestHeader_AgentSubstrateDerivedIdentity(t *testing.T) {
+	pi, err := PluginFactory("test", fwkplugin.StrictDecoder(json.RawMessage(`{
+		"agentSubstrateIdentity": {}
+	}`)), nil)
+	if err != nil {
+		t.Fatalf("PluginFactory: %v", err)
+	}
+	p := pi.(*Plugin)
+	actorHeaders := map[string]string{
+		AgentSubstrateAtespaceHeader:  "tenant-a",
+		AgentSubstrateActorNameHeader: "actor-a",
+		AgentSubstrateActorUIDHeader:  "11111111-1111-1111-1111-111111111111",
+		ClaudeCodeSessionHeader:       "conversation-1",
+	}
+	req := &scheduling.InferenceRequest{Headers: actorHeaders}
+	if err := p.RequestHeader(context.Background(), req); err != nil {
+		t.Fatalf("RequestHeader: %v", err)
+	}
+
+	actor := AgentSubstrateIdentity{
+		Atespace:  "tenant-a",
+		ActorName: "actor-a",
+		ActorUID:  "11111111-1111-1111-1111-111111111111",
+	}
+	want := deriveActorKey(actor, "session", "conversation-1")
+	got, ok := scheduling.ReadRequestAttribute[string](req, AgentIdentityKey)
+	if !ok || got != want {
+		t.Fatalf("agent identity = %q, %v; want %q, true", got, ok, want)
+	}
+	gotActor, ok := scheduling.ReadRequestAttribute[AgentSubstrateIdentity](req, AgentSubstrateIdentityKey)
+	if !ok || gotActor != actor {
+		t.Fatalf("actor identity = %#v, %v; want %#v, true", gotActor, ok, actor)
+	}
+
+	// The immutable actor UID and atespace are collision boundaries; neither
+	// actor names nor equal client session IDs can cross them.
+	otherUID := actor
+	otherUID.ActorUID = "22222222-2222-2222-2222-222222222222"
+	if want == deriveActorKey(otherUID, "session", "conversation-1") {
+		t.Fatal("different actor UIDs produced the same session key")
+	}
+	otherAtespace := actor
+	otherAtespace.Atespace = "tenant-b"
+	if want == deriveActorKey(otherAtespace, "session", "conversation-1") {
+		t.Fatal("different atespaces produced the same session key")
+	}
+}
+
+func TestRequestHeader_AgentSubstrateActorOnlyIdentity(t *testing.T) {
+	pi, err := PluginFactory("test", fwkplugin.StrictDecoder(json.RawMessage(`{
+		"agentSubstrateIdentity": {}
+	}`)), nil)
+	if err != nil {
+		t.Fatalf("PluginFactory: %v", err)
+	}
+	p := pi.(*Plugin)
+	req := &scheduling.InferenceRequest{Headers: map[string]string{
+		AgentSubstrateAtespaceHeader:  "tenant-a",
+		AgentSubstrateActorNameHeader: "actor-a",
+		AgentSubstrateActorUIDHeader:  "uid-a",
+	}}
+	if err := p.RequestHeader(context.Background(), req); err != nil {
+		t.Fatalf("RequestHeader: %v", err)
+	}
+	if _, ok := scheduling.ReadRequestAttribute[string](req, AgentIdentityKey); !ok {
+		t.Fatal("actor identity without a client session must still produce a stable session root")
+	}
+}
+
+func TestRequestHeader_AgentSubstrateIdentityFailsClosedOnPartialHeaders(t *testing.T) {
+	pi, err := PluginFactory("test", fwkplugin.StrictDecoder(json.RawMessage(`{
+		"agentSubstrateIdentity": {}
+	}`)), nil)
+	if err != nil {
+		t.Fatalf("PluginFactory: %v", err)
+	}
+	p := pi.(*Plugin)
+	req := &scheduling.InferenceRequest{Headers: map[string]string{
+		AgentSubstrateAtespaceHeader: "tenant-a",
+		AgentSubstrateActorUIDHeader: "uid-a",
+	}}
+	if err := p.RequestHeader(context.Background(), req); err == nil {
+		t.Fatal("partial trusted identity headers must fail closed")
+	}
+	if _, ok := scheduling.ReadRequestAttribute[string](req, AgentIdentityKey); ok {
+		t.Fatal("partial identity published an agent key")
+	}
+}
+
 // TestAgentIdentityKeyMatchesDocumentedConfig pins the published key to the
 // name session-affinity sources use in configuration ("attribute:
 // agent-identity"). A drift makes the session-affinity fallback silently
