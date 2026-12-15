@@ -38,11 +38,14 @@ import (
 	"github.com/llm-d/llm-d-router/pkg/common/grpc/grpcframe"
 	logutil "github.com/llm-d/llm-d-router/pkg/common/observability/logging"
 	"github.com/llm-d/llm-d-router/pkg/common/observability/semconv"
+	"github.com/llm-d/llm-d-router/pkg/common/observability/toolcalling"
 	reqcommon "github.com/llm-d/llm-d-router/pkg/common/request"
 	"github.com/llm-d/llm-d-router/pkg/common/routing"
 	"github.com/llm-d/llm-d-router/pkg/common/usage"
 	fwkrequest "github.com/llm-d/llm-d-router/pkg/epp/framework/common/request"
 	fwkrh "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/requesthandling"
+	fwksched "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/scheduling"
+	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/requestheader/agentidentity"
 	"github.com/llm-d/llm-d-router/pkg/epp/metadata"
 	"github.com/llm-d/llm-d-router/pkg/epp/metrics"
 	"github.com/llm-d/llm-d-router/pkg/epp/util/request"
@@ -70,6 +73,26 @@ func recordUsageOnSpan(span trace.Span, reqCtx *RequestContext, ttftRecorded boo
 		attrs = append(attrs, semconv.LLMDEPPTTFTMs(float64(reqCtx.firstTokenTimestamp.Sub(reqCtx.RequestReceivedTimestamp))/float64(time.Millisecond)))
 	}
 	span.SetAttributes(attrs...)
+}
+
+// observeTopology2ToolCall runs only for authenticated actor traffic, so the
+// general response path pays no allocation cost. It reuses the bounded parser
+// used by tool-calling telemetry and never retains names or arguments.
+func (r *RequestContext) observeTopology2ToolCall(body []byte, endOfStream bool, _ string) {
+	if r == nil || r.SchedulingRequest == nil {
+		return
+	}
+	if _, ok := fwksched.ReadRequestAttribute[agentidentity.AgentSubstrateIdentity](r.SchedulingRequest, agentidentity.AgentSubstrateIdentityKey); !ok {
+		return
+	}
+	if r.topology2ToolDetector == nil {
+		detector, err := toolcalling.NewResponseDetector(r.toolCallingSurface, r.toolCallingResponseEventStream)
+		if err != nil {
+			return
+		}
+		r.topology2ToolDetector = detector
+	}
+	r.ToolCallStarted = r.topology2ToolDetector.Observe(body, endOfStream)
 }
 
 // HandleResponseBody processes response data for both streaming and non-streaming models.
@@ -152,6 +175,7 @@ func (s *StreamingServer) HandleResponseBody(ctx context.Context, reqCtx *Reques
 	if parsedResp != nil {
 		reqCtx.StreamedEvents += parsedResp.StreamedEvents
 	}
+	reqCtx.observeTopology2ToolCall(parseBytes, endOfStream, contentType)
 	if parsedResp != nil && parsedResp.Usage != nil {
 		mergeUsage(&reqCtx.Usage, *parsedResp.Usage)
 		if parsedResp.DisjointInputTokens != nil {

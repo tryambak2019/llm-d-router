@@ -29,6 +29,7 @@ import (
 type substrateMetrics struct {
 	requests        *prometheus.CounterVec
 	reconciliations *prometheus.CounterVec
+	signals         *prometheus.CounterVec
 }
 
 func newSubstrateMetrics() *substrateMetrics {
@@ -43,6 +44,11 @@ func newSubstrateMetrics() *substrateMetrics {
 			Name:      "agent_substrate_reconcile_total",
 			Help:      metricsutil.HelpMsgWithStability("Actor-to-session reconciliation decisions, by operation and bounded outcome.", compbasemetrics.ALPHA),
 		}, []string{"operation", "outcome"}),
+		signals: prometheus.NewCounterVec(prometheus.CounterOpts{
+			Subsystem: eppmetrics.LLMDRouterEndpointPickerSubsystem,
+			Name:      "agent_substrate_signal_total",
+			Help:      metricsutil.HelpMsgWithStability("Topology-2 router observations, by bounded kind and enqueue outcome.", compbasemetrics.ALPHA),
+		}, []string{"kind", "outcome"}),
 	}
 }
 
@@ -53,6 +59,7 @@ func (m *substrateMetrics) register(reg prometheus.Registerer) error {
 	return errors.Join(
 		registerOrReuse(reg, &m.requests),
 		registerOrReuse(reg, &m.reconciliations),
+		registerOrReuse(reg, &m.signals),
 	)
 }
 

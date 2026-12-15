@@ -19,6 +19,7 @@ package actorsubstrate
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -48,6 +49,10 @@ type kvResponse struct {
 }
 
 func newHTTPKVController(address string, timeout time.Duration, allowInsecure bool) (*httpKVController, error) {
+	return newHTTPKVControllerWithTLS(address, timeout, allowInsecure, nil)
+}
+
+func newHTTPKVControllerWithTLS(address string, timeout time.Duration, allowInsecure bool, tlsConfig *tls.Config) (*httpKVController, error) {
 	parsed, err := url.Parse(address)
 	if err != nil {
 		return nil, fmt.Errorf("parse KV controller address: %w", err)
@@ -58,9 +63,14 @@ func newHTTPKVController(address string, timeout time.Duration, allowInsecure bo
 	if parsed.Scheme != "https" && !allowInsecure {
 		return nil, errors.New("KV controller address must use HTTPS")
 	}
+	if parsed.Scheme == "https" && tlsConfig == nil {
+		return nil, errors.New("KV controller HTTPS requires an mTLS configuration")
+	}
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = tlsConfig
 	return &httpKVController{
 		address: strings.TrimRight(address, "/"),
-		client:  &http.Client{Timeout: timeout},
+		client:  &http.Client{Timeout: timeout, Transport: transport},
 	}, nil
 }
 

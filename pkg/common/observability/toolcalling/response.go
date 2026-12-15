@@ -73,7 +73,7 @@ type ResponseDetector struct {
 
 // NewResponseDetector creates a detector for a supported response API surface.
 func NewResponseDetector(surface reqcommon.APIType, eventStream bool) (*ResponseDetector, error) {
-	if surface != reqcommon.APITypeChatCompletions && surface != reqcommon.APITypeMessages {
+	if surface != reqcommon.APITypeChatCompletions && surface != reqcommon.APITypeMessages && surface != reqcommon.APITypeResponses {
 		return nil, fmt.Errorf("unsupported response API type: %s", surface)
 	}
 	return &ResponseDetector{surface: surface, eventStream: eventStream}, nil
@@ -272,6 +272,8 @@ func (detector *ResponseDetector) observeJSON(body []byte) {
 		hasToolMarker = bytes.Contains(body, []byte("tool_calls")) || bytes.Contains(body, []byte("function_call"))
 	case reqcommon.APITypeMessages:
 		hasToolMarker = bytes.Contains(body, []byte("tool_use"))
+	case reqcommon.APITypeResponses:
+		hasToolMarker = bytes.Contains(body, []byte("function_call"))
 	}
 	// Only a literal marker or Unicode escape can require a token walk.
 	if !hasToolMarker && !bytes.Contains(body, []byte(`\u`)) {
@@ -364,7 +366,8 @@ func scanResponseJSONObject(decoder *json.Decoder, context responseJSONContext, 
 			if err != nil {
 				return false, err
 			}
-			if surface == reqcommon.APITypeMessages && value == "tool_use" {
+			if (surface == reqcommon.APITypeMessages && value == "tool_use") ||
+				(surface == reqcommon.APITypeResponses && value == "function_call") {
 				return true, nil
 			}
 			if err := skipResponseJSONComposite(decoder, value); err != nil {
@@ -407,6 +410,10 @@ func responseObjectChildContext(context responseJSONContext, key string, surface
 			}
 		case "content", "content_block":
 			return responseJSONContentBlock
+		case "output", "item":
+			if surface == reqcommon.APITypeResponses {
+				return responseJSONContentBlock
+			}
 		}
 	case responseJSONChoice:
 		if key == "message" || key == "delta" {

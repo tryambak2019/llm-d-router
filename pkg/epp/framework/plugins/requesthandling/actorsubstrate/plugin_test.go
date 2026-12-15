@@ -23,9 +23,14 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	fwkrh "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/requesthandling"
 	fwksched "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/scheduling"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/requestheader/agentidentity"
 )
+
+type saturatedAccounting struct{ fakeAccounting }
+
+func (*saturatedAccounting) Topology2Saturated() bool { return true }
 
 type closeFakeReader struct{ fakeReader }
 
@@ -70,4 +75,33 @@ func TestRequestHeaderFailsClosedWhenBindingLimitReached(t *testing.T) {
 	require.NoError(t, p.RequestHeader(context.Background(), request(actor("uid-a", 0).Identity, "session-a")))
 	err := p.RequestHeader(context.Background(), request(actor("uid-b", 0).Identity, "session-b"))
 	require.ErrorContains(t, err, "binding limit 1 reached")
+}
+
+func TestRuntimeHooksPublishFourObservedSignals(t *testing.T) {
+	accounting := &saturatedAccounting{}
+	p := newPlugin("lifecycle", &closeFakeReader{}, accounting, nil, time.Second, time.Second, defaultMaxBindings)
+	p.capacity = accounting
+	p.sequencer = &signalSequencer{epoch: "test-epoch"}
+	p.signals = newQueuedSignalTransport(nil, time.Second)
+
+	request := &fwksched.InferenceRequest{RequestID: "request-a", ReceivedTimestamp: time.Now().Add(-time.Second)}
+	request.PutAttribute(agentidentity.AgentIdentityKey, "session-a")
+	request.PutAttribute(agentidentity.AgentSubstrateIdentityKey, agentidentity.AgentSubstrateIdentity{
+		Atespace: "tenant-a", ActorName: "actor-a", ActorUID: "uid-a",
+	})
+
+	require.NoError(t, p.PreRequest(t.Context(), request, nil))
+	p.ResponseBody(t.Context(), request, &fwkrh.Response{ToolCallStarted: true}, nil)
+	p.ResponseBody(t.Context(), request, &fwkrh.Response{ToolCallStarted: true, EndOfStream: true, TerminationCause: fwkrh.TerminationCauseNatural}, nil)
+
+	want := []string{"session_waits", "inference_pool_saturation", "tool_call_started", "turn_ended"}
+	for _, kind := range want {
+		signal := <-p.signals.queue
+		require.Equal(t, kind, signal.GetKind())
+		require.Equal(t, "tenant-a", signal.GetAtespace())
+		require.Equal(t, "actor-a", signal.GetActorName())
+		require.Equal(t, "uid-a", signal.GetActorUid())
+		require.Equal(t, "session-a", signal.GetSessionKey())
+	}
+	require.Empty(t, p.signals.queue, "tool signal must be emitted once")
 }

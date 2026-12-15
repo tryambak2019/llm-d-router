@@ -18,14 +18,17 @@ package actorsubstrate
 
 import (
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/log"
 
+	"github.com/llm-d/llm-d-router/pkg/epp/framework/interface/datalayer"
 	fwkplugin "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/plugin"
 	fwkrh "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/requesthandling"
 	fwksched "github.com/llm-d/llm-d-router/pkg/epp/framework/interface/scheduling"
@@ -53,6 +56,7 @@ type Config struct {
 	ClientCredentialBundleFile string          `json:"clientCredentialBundleFile"`
 	AccountingPlugin           string          `json:"accountingPlugin"`
 	KVControllerAddress        string          `json:"kvControllerAddress"`
+	KVControllerServerName     string          `json:"kvControllerServerName"`
 	KVControllerAllowInsecure  bool            `json:"kvControllerAllowInsecureHTTP"`
 	ReconciliationInterval     metav1.Duration `json:"reconciliationInterval"`
 	RequestTimeout             metav1.Duration `json:"requestTimeout"`
@@ -96,6 +100,8 @@ func (c Config) validate() error {
 var (
 	_ fwkplugin.ConsumerPlugin     = &Plugin{}
 	_ fwkrh.RequestHeaderProcessor = &Plugin{}
+	_ fwkrh.PreRequest             = &Plugin{}
+	_ fwkrh.ResponseBodyProcessor  = &Plugin{}
 )
 
 type accountingPlugin interface {
@@ -108,6 +114,10 @@ type closeReader interface {
 	Close() error
 }
 
+type capacityObserver interface {
+	Topology2Saturated() bool
+}
+
 // Plugin binds authenticated request sessions to actors and reconciles their
 // accounting from authoritative Agent Substrate reads.
 type Plugin struct {
@@ -118,6 +128,11 @@ type Plugin struct {
 	timeout    time.Duration
 	triggers   chan agentidentity.AgentSubstrateIdentity
 	metrics    *substrateMetrics
+	signals    *queuedSignalTransport
+	sequencer  *signalSequencer
+	capacity   capacityObserver
+	toolSeen   sync.Map
+	signalMu   sync.Mutex
 }
 
 // Factory builds the production mTLS client and starts reconciliation for the
@@ -146,19 +161,121 @@ func Factory(name string, rawParameters *json.Decoder, handle fwkplugin.Handle) 
 	}
 	var kv KVPlacement
 	if cfg.KVControllerAddress != "" {
-		kv, err = newHTTPKVController(cfg.KVControllerAddress, cfg.RequestTimeout.Duration, cfg.KVControllerAllowInsecure)
+		var kvTLS *tls.Config
+		if !cfg.KVControllerAllowInsecure {
+			serverName := cfg.KVControllerServerName
+			if serverName == "" {
+				serverName = cfg.ServerName
+			}
+			kvTLS, err = clientTLSConfig(cfg.CAFile, serverName, cfg.ClientCredentialBundleFile)
+			if err != nil {
+				_ = reader.Close()
+				return nil, fmt.Errorf("%s: KV controller TLS: %w", PluginType, err)
+			}
+		}
+		kv, err = newHTTPKVControllerWithTLS(cfg.KVControllerAddress, cfg.RequestTimeout.Duration, cfg.KVControllerAllowInsecure, kvTLS)
 		if err != nil {
 			_ = reader.Close()
 			return nil, fmt.Errorf("%s: KV controller: %w", PluginType, err)
 		}
 	}
 	p := newPlugin(name, reader, accounting, kv, cfg.ReconciliationInterval.Duration, cfg.RequestTimeout.Duration, cfg.MaxBindings)
+	sequencer, err := newSignalSequencer()
+	if err != nil {
+		_ = reader.Close()
+		return nil, err
+	}
+	p.sequencer = sequencer
+	p.signals = newQueuedSignalTransport(&grpcSignalTransport{conn: reader.conn}, cfg.RequestTimeout.Duration)
+	if capacity, ok := any(accounting).(capacityObserver); ok {
+		p.capacity = capacity
+	}
 	if err := p.metrics.register(handle.Metrics()); err != nil {
 		_ = reader.Close()
 		return nil, fmt.Errorf("%s: register metrics: %w", PluginType, err)
 	}
 	go p.run(handle.Context())
+	go p.signals.run(handle.Context(), func(err error) {
+		log.FromContext(handle.Context()).Error(err, "Failed to publish Topology-2 signal")
+	})
 	return p, nil
+}
+
+func (p *Plugin) signalIdentity(request *fwksched.InferenceRequest) (actorSignalIdentity, bool) {
+	session, ok := fwksched.ReadRequestAttribute[string](request, agentidentity.AgentIdentityKey)
+	if !ok || session == "" {
+		return actorSignalIdentity{}, false
+	}
+	actor, ok := fwksched.ReadRequestAttribute[agentidentity.AgentSubstrateIdentity](request, agentidentity.AgentSubstrateIdentityKey)
+	if !ok {
+		return actorSignalIdentity{}, false
+	}
+	return actorSignalIdentity{atespace: actor.Atespace, name: actor.ActorName, uid: actor.ActorUID, session: session}, true
+}
+
+func (p *Plugin) publish(request *fwksched.InferenceRequest, kind string, mutate func(*Topology2SignalRequest)) {
+	if p.signals == nil || p.sequencer == nil || request == nil {
+		return
+	}
+	actor, ok := p.signalIdentity(request)
+	if !ok {
+		return
+	}
+	p.signalMu.Lock()
+	defer p.signalMu.Unlock()
+	if len(p.signals.queue) == cap(p.signals.queue) {
+		p.metrics.reconciliations.WithLabelValues("signal", "dropped").Inc()
+		p.metrics.signals.WithLabelValues(kind, "dropped").Inc()
+		return
+	}
+	signal := p.sequencer.signal(kind, actor)
+	if mutate != nil {
+		mutate(signal)
+	}
+	_ = p.signals.enqueue(signal) // Capacity was checked while holding signalMu.
+	p.metrics.signals.WithLabelValues(kind, "queued").Inc()
+}
+
+// PreRequest observes the actual router residence time immediately before
+// dispatch and the live ThunderAgent capacity ledger.
+func (p *Plugin) PreRequest(_ context.Context, request *fwksched.InferenceRequest, _ *fwksched.SchedulingResult) error {
+	wait := time.Since(request.ReceivedTimestamp)
+	if wait < 0 {
+		wait = 0
+	}
+	p.publish(request, "session_waits", func(signal *Topology2SignalRequest) {
+		signal.WaitEstimateMillis = wait.Milliseconds()
+	})
+	if p.capacity != nil {
+		saturated := p.capacity.Topology2Saturated()
+		p.publish(request, "inference_pool_saturation", func(signal *Topology2SignalRequest) {
+			signal.Saturated = saturated
+		})
+	}
+	return nil
+}
+
+// ResponseBody observes model-produced tool calls and the authoritative end
+// of the inference stream. Tool calls are emitted once per request.
+func (p *Plugin) ResponseBody(_ context.Context, request *fwksched.InferenceRequest, response *fwkrh.Response, _ *datalayer.EndpointMetadata) {
+	if request == nil || response == nil {
+		return
+	}
+	if response.ToolCallStarted {
+		if _, loaded := p.toolSeen.LoadOrStore(request.RequestID, struct{}{}); !loaded {
+			p.publish(request, "tool_call_started", nil)
+		}
+	}
+	if response.EndOfStream {
+		p.toolSeen.Delete(request.RequestID)
+		reason := string(response.TerminationCause)
+		if reason == "" {
+			reason = string(fwkrh.TerminationCauseNatural)
+		}
+		p.publish(request, "turn_ended", func(signal *Topology2SignalRequest) {
+			signal.TurnEndReason = reason
+		})
+	}
 }
 
 func newPlugin(name string, reader closeReader, accounting Accounting, kv KVPlacement, interval, timeout time.Duration, maxBindings int) *Plugin {

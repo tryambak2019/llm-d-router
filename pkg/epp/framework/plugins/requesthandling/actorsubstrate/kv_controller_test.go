@@ -43,6 +43,8 @@ func TestHTTPKVControllerRequiresTLSUnlessExplicitlyAllowed(t *testing.T) {
 	require.ErrorContains(t, err, "must use HTTPS")
 	_, err = newHTTPKVController("controller.test", time.Second, true)
 	require.ErrorContains(t, err, "absolute HTTP URL")
+	_, err = newHTTPKVController("https://controller.test", time.Second, false)
+	require.ErrorContains(t, err, "requires an mTLS configuration")
 }
 
 func TestHTTPKVControllerSendsBoundedSessionOperation(t *testing.T) {

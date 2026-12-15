@@ -209,6 +209,7 @@ type RequestContext struct {
 	RequestSize              int
 	Usage                    fwkrequest.Usage
 	StreamedEvents           int
+	ToolCallStarted          bool
 	// Completion is set at end of stream from a response with a 200 status.
 	Completion *fwkrh.Completion
 	// StreamUsageRequested is set when the director asked the model server for
@@ -313,6 +314,7 @@ type RequestContext struct {
 	toolCallingForwardedPresent    bool
 	toolCallingForwardedComplete   bool
 	toolCallingResponseRecorded    bool
+	topology2ToolDetector          *toolcalling.ResponseDetector
 
 	// responseProcessingDuration is the EPP cost of handling the response. For a
 	// streamed or opaque response it is the sum of the per-chunk handler slices, since the
@@ -1065,8 +1067,10 @@ func (s *StreamingServer) Process(srv extProcPb.ExternalProcessor_ProcessServer)
 					break
 				}
 
-				if hasToolCallingAPI && hasInboundToolSnapshot {
+				if hasToolCallingAPI {
 					reqCtx.toolCallingSurface = apiType
+				}
+				if hasToolCallingAPI && hasInboundToolSnapshot {
 					reqCtx.toolCallingRequest = inboundToolSnapshot.Summary().ToolCallingPresent &&
 						(apiType == reqcommon.APITypeChatCompletions || apiType == reqcommon.APITypeMessages)
 					statuses, compareErr := compareEPPToolCallingSnapshotToBody(apiType, inboundToolSnapshot, inboundBody, reqCtx.Request.RawBody)

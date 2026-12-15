@@ -513,10 +513,16 @@ func TestResponseDetectorTruncatedSSEDoesNotReportToolCall(t *testing.T) {
 }
 
 func TestResponseDetectorRejectsUnsupportedSurface(t *testing.T) {
-	for _, api := range []reqcommon.APIType{reqcommon.APIType(-1), reqcommon.APITypeResponses} {
+	for _, api := range []reqcommon.APIType{reqcommon.APIType(-1), reqcommon.APITypeCompletions} {
 		_, err := NewResponseDetector(api, false)
 		require.Error(t, err)
 	}
+}
+
+func TestResponseDetectorFindsResponsesFunctionCall(t *testing.T) {
+	detector, err := NewResponseDetector(reqcommon.APITypeResponses, false)
+	require.NoError(t, err)
+	require.True(t, detector.Observe([]byte(`{"output":[{"type":"function_call","name":"run","arguments":"{}"}]}`), true))
 }
 
 func TestResponseDetectorDoesNotRetainCompletedPayload(t *testing.T) {

@@ -55,6 +55,9 @@ const (
 
 // Response contains information from the response received to be passed to the Response requesthandling plugins
 type Response struct {
+	// ToolCallStarted reports that this response chunk contains the first
+	// observed model-produced tool/function call for the request.
+	ToolCallStarted bool
 	// RequestID is the unique identifier for the request; see scheduling.InferenceRequest.RequestID.
 	RequestID string
 	// Headers is a map of the response headers.

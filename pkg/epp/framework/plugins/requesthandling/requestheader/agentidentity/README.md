@@ -100,6 +100,10 @@ Behind a proxy that replaces `user-agent` (for example LiteLLM), `harness` repor
 | `additionalParentThreadHeaders` | `[]string` | No | `[]` | Extra parent-ID header names, prepended the same way as `additionalSessionHeaders`. |
 | `publishIdentity` | `bool` | No | `true` | Store the resolved identities as request attributes. `false` resolves the session without storing anything, so it cannot affect fairness or scheduling; requires `metrics: true`. |
 | `metrics` | `bool` | No | `false` | Export `llm_d_epp_agent_identity_requests_total`, `llm_d_epp_agent_identity_active_sessions` and `llm_d_epp_agent_identity_active_sessions_untracked_total`. One instance per EPP. |
+| `agentSubstrateIdentity.jwt.issuer` | `string` | With JWT mode | — | Exact Substrate actor-token issuer. |
+| `agentSubstrateIdentity.jwt.audience` | `string` | With JWT mode | — | Required actor-token audience. |
+| `agentSubstrateIdentity.jwt.jwksFile` | `string` | With JWT mode | — | Projected public JWKS file, reread on every request for key rotation. |
+| `agentSubstrateIdentity.jwt.header` | `string` | No | `authorization` | Header carrying the bearer JWT. |
 
 ### Examples
 
@@ -135,6 +139,20 @@ plugins:
     parameters:
       publishIdentity: false
       metrics: true
+```
+
+Verify Substrate actor JWTs directly (the verified actor claim overrides any
+spoofed trusted-identity headers):
+
+```yaml
+plugins:
+  - type: agent-identity
+    parameters:
+      agentSubstrateIdentity:
+        jwt:
+          issuer: https://actor-id.ate-system.svc
+          audience: llm-d-router
+          jwksFile: /var/run/actor-id/jwks.json
 ```
 
 ### Per-agent client setup

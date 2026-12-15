@@ -1,0 +1,51 @@
+// Copyright 2026 The llm-d Authors.
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+syntax = "proto3";
+
+package substrate.ateapi.v1;
+
+option go_package = "github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/actorsubstrate";
+
+// These messages mirror the additive Topology-2 messages in the pinned
+// Substrate contract. The RPC is invoked by its stable full method name so the
+// router can remain compatible with the last published Substrate Go module.
+message Topology2SignalRequest {
+  int32 version = 1;
+  string id = 2;
+  string publisher_epoch = 3;
+  uint64 sequence = 4;
+  string kind = 5;
+  string atespace = 6;
+  string actor_name = 7;
+  string actor_uid = 8;
+  string session_key = 9;
+  int64 wait_estimate_millis = 10;
+  bool saturated = 11;
+  string turn_end_reason = 12;
+}
+
+message Topology2Decision {
+  string action = 1;
+  string session_key = 2;
+  string signal_id = 3;
+  string reason = 4;
+}
+
+message Topology2SignalResponse {
+  bool duplicate = 1;
+  bool gap = 2;
+  uint64 expected_sequence = 3;
+  repeated Topology2Decision decisions = 4;
+}

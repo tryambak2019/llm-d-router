@@ -28,6 +28,23 @@ type SessionAccounting interface {
 	Release(sessionID string)
 }
 
+// Topology2Saturated reports whether every known endpoint has reached the
+// same usable-capacity ceiling used by admission. An empty pool is saturated.
+func (a *ThunderAgent) Topology2Saturated() bool {
+	now := time.Now()
+	a.mgr.mu.Lock()
+	defer a.mgr.mu.Unlock()
+	if len(a.mgr.endpoints) == 0 {
+		return true
+	}
+	for _, endpoint := range a.mgr.endpoints {
+		if a.roomLocked(endpoint, now) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
 var _ SessionAccounting = &ThunderAgent{}
 
 // MarkActive records that the authoritative actor is active. A paused session

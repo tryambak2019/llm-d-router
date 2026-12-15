@@ -180,6 +180,9 @@ type AgentSubstrateIdentityParameters struct {
 	AtespaceHeader  string `json:"atespaceHeader,omitempty"`
 	ActorNameHeader string `json:"actorNameHeader,omitempty"`
 	ActorUIDHeader  string `json:"actorUIDHeader,omitempty"`
+	// JWT verifies a Substrate actor token directly. When configured it is
+	// authoritative and trusted identity headers are ignored.
+	JWT *ActorJWTParameters `json:"jwt,omitempty"`
 }
 
 // PluginFactory is the factory function for the agent identity plugin.
@@ -207,6 +210,13 @@ func PluginFactory(name string, rawParameters *json.Decoder, handle plugin.Handl
 			atespace:  headerOrDefault(params.AgentSubstrateIdentity.AtespaceHeader, AgentSubstrateAtespaceHeader),
 			actorName: headerOrDefault(params.AgentSubstrateIdentity.ActorNameHeader, AgentSubstrateActorNameHeader),
 			actorUID:  headerOrDefault(params.AgentSubstrateIdentity.ActorUIDHeader, AgentSubstrateActorUIDHeader),
+		}
+		if params.AgentSubstrateIdentity.JWT != nil {
+			verifier, err := newActorJWTVerifier(*params.AgentSubstrateIdentity.JWT)
+			if err != nil {
+				return nil, fmt.Errorf("agent-identity: actor JWT: %w", err)
+			}
+			p.actorJWT = verifier
 		}
 	}
 	if params.Metrics {
@@ -272,6 +282,7 @@ type Plugin struct {
 	threadHeaders       []string
 	parentThreadHeaders []string
 	actorHeaders        actorIdentityHeaders
+	actorJWT            *actorJWTVerifier
 	// silent is publishIdentity: false. The zero value publishes, as before.
 	silent bool
 
@@ -368,6 +379,10 @@ func (p *Plugin) RequestHeader(_ context.Context, request *scheduling.InferenceR
 }
 
 func (p *Plugin) resolveActor(headers map[string]string) (AgentSubstrateIdentity, bool, error) {
+	if p.actorJWT != nil {
+		actor, err := p.actorJWT.Verify(headers)
+		return actor, err == nil, err
+	}
 	if p.actorHeaders.atespace == "" {
 		return AgentSubstrateIdentity{}, false, nil
 	}
