@@ -48,8 +48,8 @@ jobs:
           go test -race
           ./pkg/epp/framework/plugins/requesthandling/requestheader/agentidentity
           ./pkg/epp/framework/plugins/requesthandling/actorsubstrate
-          ./pkg/epp/framework/plugins/requesthandling/toolcalling
-          ./pkg/epp/framework/plugins/scheduling/thunderagent
+          ./pkg/common/observability/toolcalling
+          ./pkg/epp/framework/plugins/thunderagent
 
   build:
     needs: verify
