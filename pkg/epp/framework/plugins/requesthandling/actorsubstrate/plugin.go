@@ -52,6 +52,8 @@ type Config struct {
 	CAFile                     string          `json:"caFile"`
 	ClientCredentialBundleFile string          `json:"clientCredentialBundleFile"`
 	AccountingPlugin           string          `json:"accountingPlugin"`
+	KVControllerAddress        string          `json:"kvControllerAddress"`
+	KVControllerAllowInsecure  bool            `json:"kvControllerAllowInsecureHTTP"`
 	ReconciliationInterval     metav1.Duration `json:"reconciliationInterval"`
 	RequestTimeout             metav1.Duration `json:"requestTimeout"`
 	MaxBindings                int             `json:"maxBindings"`
@@ -142,7 +144,15 @@ func Factory(name string, rawParameters *json.Decoder, handle fwkplugin.Handle) 
 	if err != nil {
 		return nil, err
 	}
-	p := newPlugin(name, reader, accounting, cfg.ReconciliationInterval.Duration, cfg.RequestTimeout.Duration, cfg.MaxBindings)
+	var kv KVPlacement
+	if cfg.KVControllerAddress != "" {
+		kv, err = newHTTPKVController(cfg.KVControllerAddress, cfg.RequestTimeout.Duration, cfg.KVControllerAllowInsecure)
+		if err != nil {
+			_ = reader.Close()
+			return nil, fmt.Errorf("%s: KV controller: %w", PluginType, err)
+		}
+	}
+	p := newPlugin(name, reader, accounting, kv, cfg.ReconciliationInterval.Duration, cfg.RequestTimeout.Duration, cfg.MaxBindings)
 	if err := p.metrics.register(handle.Metrics()); err != nil {
 		_ = reader.Close()
 		return nil, fmt.Errorf("%s: register metrics: %w", PluginType, err)
@@ -151,9 +161,10 @@ func Factory(name string, rawParameters *json.Decoder, handle fwkplugin.Handle) 
 	return p, nil
 }
 
-func newPlugin(name string, reader closeReader, accounting Accounting, interval, timeout time.Duration, maxBindings int) *Plugin {
+func newPlugin(name string, reader closeReader, accounting Accounting, kv KVPlacement, interval, timeout time.Duration, maxBindings int) *Plugin {
 	pluginMetrics := newSubstrateMetrics()
 	r := newReconciler(reader, accounting, maxBindings)
+	r.kv = kv
 	r.metrics = pluginMetrics
 	return &Plugin{
 		typedName:  fwkplugin.TypedName{Type: PluginType, Name: name},

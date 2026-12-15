@@ -64,6 +64,15 @@ type Accounting interface {
 	Release(string)
 }
 
+// KVPlacement is the router-owned session KV control surface. Implementations
+// must make each operation idempotent because reconciliation can retry after a
+// lost acknowledgement.
+type KVPlacement interface {
+	Demote(context.Context, string) error
+	Prefetch(context.Context, string) error
+	Release(context.Context, string) error
+}
+
 type actorKey struct {
 	atespace string
 	name     string
@@ -76,21 +85,24 @@ type reconciler struct {
 
 	mu       sync.Mutex
 	sessions map[actorKey]map[string]struct{}
+	states   map[actorKey]map[string]ActorState
 	spaces   map[string]struct{}
 	bindings int
 	limit    int
 	metrics  *substrateMetrics
+	kv       KVPlacement
 }
 
-func newReconciler(reader Reader, accounting Accounting, limit ...int) *reconciler {
+func newReconciler(reader Reader, accounting Accounting, limits ...int) *reconciler {
 	maxBindings := defaultMaxBindings
-	if len(limit) > 0 {
-		maxBindings = limit[0]
+	if len(limits) > 0 {
+		maxBindings = limits[0]
 	}
 	return &reconciler{
 		reader:     reader,
 		accounting: accounting,
 		sessions:   make(map[actorKey]map[string]struct{}),
+		states:     make(map[actorKey]map[string]ActorState),
 		spaces:     make(map[string]struct{}),
 		limit:      maxBindings,
 		metrics:    newSubstrateMetrics(),
@@ -116,8 +128,10 @@ func (r *reconciler) bind(actor agentidentity.AgentSubstrateIdentity, sessionID 
 	}
 	if r.sessions[k] == nil {
 		r.sessions[k] = make(map[string]struct{})
+		r.states[k] = make(map[string]ActorState)
 	}
 	r.sessions[k][sessionID] = struct{}{}
+	r.states[k][sessionID] = ActorStateUnknown
 	r.bindings++
 	r.spaces[actor.Atespace] = struct{}{}
 	return nil
@@ -127,8 +141,7 @@ func (r *reconciler) get(ctx context.Context, actor agentidentity.AgentSubstrate
 	got, err := r.reader.GetActor(ctx, actor.Atespace, actor.ActorName)
 	if errors.Is(err, ErrActorNotFound) {
 		r.metrics.requests.WithLabelValues("get_actor", "not_found").Inc()
-		r.release(keyFor(actor))
-		return nil
+		return r.release(ctx, keyFor(actor))
 	}
 	if err != nil {
 		r.metrics.requests.WithLabelValues("get_actor", "error").Inc()
@@ -137,11 +150,9 @@ func (r *reconciler) get(ctx context.Context, actor agentidentity.AgentSubstrate
 	r.metrics.requests.WithLabelValues("get_actor", "success").Inc()
 	if got.Identity.ActorUID != actor.ActorUID {
 		r.metrics.reconciliations.WithLabelValues("uid", "mismatch").Inc()
-		r.release(keyFor(actor))
-		return nil
+		return r.release(ctx, keyFor(actor))
 	}
-	r.apply(got)
-	return nil
+	return r.apply(ctx, got)
 }
 
 func (r *reconciler) list(ctx context.Context) error {
@@ -162,7 +173,9 @@ func (r *reconciler) list(ctx context.Context) error {
 		seen := make(map[actorKey]Actor, len(actors))
 		for _, actor := range actors {
 			seen[keyFor(actor.Identity)] = actor
-			r.apply(actor)
+			if err := r.apply(ctx, actor); err != nil {
+				return fmt.Errorf("apply actor %s/%s state: %w", actor.Identity.Atespace, actor.Identity.ActorName, err)
+			}
 		}
 		for _, missing := range r.missing(atespace, seen) {
 			identity := agentidentity.AgentSubstrateIdentity{
@@ -176,24 +189,67 @@ func (r *reconciler) list(ctx context.Context) error {
 	return nil
 }
 
-func (r *reconciler) apply(actor Actor) {
+func (r *reconciler) apply(ctx context.Context, actor Actor) error {
 	k := keyFor(actor.Identity)
 	sessions := r.copySessions(k)
 	for _, sessionID := range sessions {
+		if r.lastState(k, sessionID) == actor.State {
+			continue
+		}
+		var err error
 		switch actor.State {
 		case ActorStateResuming, ActorStateRunning:
 			r.accounting.MarkActive(sessionID)
 			r.metrics.reconciliations.WithLabelValues("mark_active", "applied").Inc()
+			if r.kv != nil {
+				err = r.kv.Prefetch(ctx, sessionID)
+				r.observeKV("prefetch", err)
+			}
 		case ActorStateSuspended:
 			r.accounting.MarkIdle(sessionID)
 			r.metrics.reconciliations.WithLabelValues("mark_idle", "applied").Inc()
+			if r.kv != nil {
+				err = r.kv.Demote(ctx, sessionID)
+				r.observeKV("demote", err)
+			}
 		case ActorStateCrashed, ActorStateDeleting:
 			r.accounting.Release(sessionID)
 			r.metrics.reconciliations.WithLabelValues("release", "applied").Inc()
+			if r.kv != nil {
+				err = r.kv.Release(ctx, sessionID)
+				r.observeKV("release_kv", err)
+			}
 		}
+		if err != nil {
+			return fmt.Errorf("session %q state %d: %w", sessionID, actor.State, err)
+		}
+		r.setLastState(k, sessionID, actor.State)
 	}
 	if actor.State == ActorStateCrashed || actor.State == ActorStateDeleting {
 		r.forget(k)
+	}
+	return nil
+}
+
+func (r *reconciler) observeKV(operation string, err error) {
+	result := "applied"
+	if err != nil {
+		result = "error"
+	}
+	r.metrics.reconciliations.WithLabelValues(operation, result).Inc()
+}
+
+func (r *reconciler) lastState(k actorKey, sessionID string) ActorState {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.states[k][sessionID]
+}
+
+func (r *reconciler) setLastState(k actorKey, sessionID string, state ActorState) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.states[k] != nil {
+		r.states[k][sessionID] = state
 	}
 }
 
@@ -212,16 +268,24 @@ func (r *reconciler) missing(atespace string, seen map[actorKey]Actor) []actorKe
 	return result
 }
 
-func (r *reconciler) release(k actorKey) {
+func (r *reconciler) release(ctx context.Context, k actorKey) error {
 	sessions := r.copySessions(k)
 	for _, sessionID := range sessions {
 		r.accounting.Release(sessionID)
 		r.metrics.reconciliations.WithLabelValues("release", "applied").Inc()
+		if r.kv != nil {
+			err := r.kv.Release(ctx, sessionID)
+			r.observeKV("release_kv", err)
+			if err != nil {
+				return fmt.Errorf("release session %q KV: %w", sessionID, err)
+			}
+		}
 	}
 	if len(sessions) == 0 {
 		r.metrics.reconciliations.WithLabelValues("release", "unknown_actor").Inc()
 	}
 	r.forget(k)
+	return nil
 }
 
 func (r *reconciler) copySessions(k actorKey) []string {
@@ -239,6 +303,7 @@ func (r *reconciler) forget(k actorKey) {
 	defer r.mu.Unlock()
 	r.bindings -= len(r.sessions[k])
 	delete(r.sessions, k)
+	delete(r.states, k)
 	for existing := range r.sessions {
 		if existing.atespace == k.atespace {
 			return

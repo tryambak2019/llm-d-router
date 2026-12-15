@@ -18,6 +18,7 @@ package actorsubstrate
 
 import (
 	"context"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -50,6 +51,27 @@ func (f *fakeAccounting) MarkActive(id string) {
 func (f *fakeAccounting) MarkIdle(id string) { f.calls = append(f.calls, accountingCall{"idle", id}) }
 func (f *fakeAccounting) Release(id string)  { f.calls = append(f.calls, accountingCall{"release", id}) }
 
+type kvCall struct{ op, session string }
+type fakeKVPlacement struct {
+	calls []kvCall
+	err   error
+}
+
+func (f *fakeKVPlacement) Demote(_ context.Context, session string) error {
+	f.calls = append(f.calls, kvCall{"demote", session})
+	return f.err
+}
+
+func (f *fakeKVPlacement) Prefetch(_ context.Context, session string) error {
+	f.calls = append(f.calls, kvCall{"prefetch", session})
+	return f.err
+}
+
+func (f *fakeKVPlacement) Release(_ context.Context, session string) error {
+	f.calls = append(f.calls, kvCall{"release", session})
+	return f.err
+}
+
 func actor(uid string, state ActorState) Actor {
 	return Actor{Identity: agentidentity.AgentSubstrateIdentity{
 		Atespace: "tenant-a", ActorName: "actor-a", ActorUID: uid,
@@ -69,6 +91,44 @@ func TestGetUsesAuthoritativeStateAndUID(t *testing.T) {
 	reader.get = actor("replacement-uid", ActorStateRunning)
 	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
 	require.Equal(t, []accountingCall{{"release", "session-a"}}, accounting.calls)
+}
+
+func TestMissingAndReplacedActorReleaseSessionKV(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		get    Actor
+		getErr error
+	}{
+		{name: "missing", getErr: ErrActorNotFound},
+		{name: "replaced_uid", get: actor("replacement-uid", ActorStateRunning)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			reader := &fakeReader{get: test.get, getErr: test.getErr}
+			kv := &fakeKVPlacement{}
+			r := newReconciler(reader, &fakeAccounting{})
+			r.kv = kv
+			requested := actor("uid-a", ActorStateUnknown).Identity
+			require.NoError(t, r.bind(requested, "session-a"))
+
+			require.NoError(t, r.get(t.Context(), requested))
+			require.Equal(t, []kvCall{{"release", "session-a"}}, kv.calls)
+			require.Empty(t, r.copySessions(keyFor(requested)))
+		})
+	}
+}
+
+func TestMissingActorKVFailureIsRetried(t *testing.T) {
+	reader := &fakeReader{getErr: ErrActorNotFound}
+	kv := &fakeKVPlacement{err: errors.New("controller unavailable")}
+	r := newReconciler(reader, &fakeAccounting{})
+	r.kv = kv
+	requested := actor("uid-a", ActorStateUnknown).Identity
+	require.NoError(t, r.bind(requested, "session-a"))
+
+	require.ErrorContains(t, r.get(t.Context(), requested), "controller unavailable")
+	kv.err = nil
+	require.NoError(t, r.get(t.Context(), requested))
+	require.Len(t, kv.calls, 2)
 }
 
 func TestListReconcilesStateAndReleasesMissingActors(t *testing.T) {
@@ -116,6 +176,41 @@ func TestTransitionalSuspendingStateDoesNotFalsifyAccounting(t *testing.T) {
 	require.Empty(t, accounting.calls)
 }
 
+func TestLifecycleStateDirectsSessionKVPlacementOnce(t *testing.T) {
+	reader := &fakeReader{get: actor("uid-a", ActorStateSuspended)}
+	accounting := &fakeAccounting{}
+	kv := &fakeKVPlacement{}
+	r := newReconciler(reader, accounting)
+	r.kv = kv
+	require.NoError(t, r.bind(actor("uid-a", 0).Identity, "session-a"))
+
+	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
+	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
+	reader.get = actor("uid-a", ActorStateResuming)
+	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
+	reader.get = actor("uid-a", ActorStateDeleting)
+	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
+
+	require.Equal(t, []kvCall{
+		{"demote", "session-a"},
+		{"prefetch", "session-a"},
+		{"release", "session-a"},
+	}, kv.calls)
+}
+
+func TestKVFailureLeavesStateRetryable(t *testing.T) {
+	reader := &fakeReader{get: actor("uid-a", ActorStateSuspended)}
+	kv := &fakeKVPlacement{err: errors.New("controller unavailable")}
+	r := newReconciler(reader, &fakeAccounting{})
+	r.kv = kv
+	require.NoError(t, r.bind(actor("uid-a", 0).Identity, "session-a"))
+
+	require.ErrorContains(t, r.get(context.Background(), actor("uid-a", 0).Identity), "controller unavailable")
+	kv.err = nil
+	require.NoError(t, r.get(context.Background(), actor("uid-a", 0).Identity))
+	require.Len(t, kv.calls, 2)
+}
+
 func TestBindRejectsNewSessionAtConfiguredBound(t *testing.T) {
 	r := newReconciler(&fakeReader{}, &fakeAccounting{}, 1)
 	first := actor("uid-a", 0).Identity
@@ -134,7 +229,7 @@ func TestReleaseForgetsUnusedAtespace(t *testing.T) {
 	identity := actor("uid-a", 0).Identity
 	require.NoError(t, r.bind(identity, "session-a"))
 
-	r.release(keyFor(identity))
+	require.NoError(t, r.release(t.Context(), keyFor(identity)))
 
 	require.NotContains(t, r.spaces, identity.Atespace)
 }

@@ -34,7 +34,7 @@ func (*closeFakeReader) Close() error { return nil }
 func TestRequestHeaderBindsDerivedSessionAndTriggersRead(t *testing.T) {
 	reader := &closeFakeReader{}
 	accounting := &fakeAccounting{}
-	p := newPlugin("lifecycle", reader, accounting, time.Second, time.Second, defaultMaxBindings)
+	p := newPlugin("lifecycle", reader, accounting, nil, time.Second, time.Second, defaultMaxBindings)
 	actor := agentidentity.AgentSubstrateIdentity{Atespace: "tenant-a", ActorName: "actor-a", ActorUID: "uid-a"}
 	req := &fwksched.InferenceRequest{}
 	req.PutAttribute(agentidentity.AgentIdentityKey, "derived-session")
@@ -49,6 +49,7 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 	cfg := Config{
 		Address: "ate-api:443", ServerName: "ate-api.ate-system.svc",
 		CAFile: "/ca", ClientCredentialBundleFile: "/identity", AccountingPlugin: "thunder",
+		KVControllerAddress: "https://session-kv.test",
 	}
 	cfg.defaults()
 	require.NoError(t, cfg.validate())
@@ -58,7 +59,7 @@ func TestConfigDefaultsAndValidation(t *testing.T) {
 }
 
 func TestRequestHeaderFailsClosedWhenBindingLimitReached(t *testing.T) {
-	p := newPlugin("lifecycle", &closeFakeReader{}, &fakeAccounting{}, time.Second, time.Second, 1)
+	p := newPlugin("lifecycle", &closeFakeReader{}, &fakeAccounting{}, nil, time.Second, time.Second, 1)
 	request := func(identity agentidentity.AgentSubstrateIdentity, session string) *fwksched.InferenceRequest {
 		req := &fwksched.InferenceRequest{}
 		req.PutAttribute(agentidentity.AgentIdentityKey, session)
