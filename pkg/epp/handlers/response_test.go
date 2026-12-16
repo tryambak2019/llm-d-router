@@ -72,9 +72,27 @@ import (
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/sglanggrpc"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/sglanghttp"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/vllminference"
+	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/requestheader/agentidentity"
 	"github.com/llm-d/llm-d-router/pkg/epp/metadata"
 	eppmetrics "github.com/llm-d/llm-d-router/pkg/epp/metrics"
 )
+
+func TestTopology2ToolDetectorUsesLiveResponsesSurfaceWithoutTelemetry(t *testing.T) {
+	scheduling := &fwksched.InferenceRequest{}
+	scheduling.PutAttribute(agentidentity.AgentSubstrateIdentityKey, agentidentity.AgentSubstrateIdentity{
+		Atespace: "tenant-a", ActorName: "actor-a", ActorUID: "uid-a",
+	})
+	request := &RequestContext{
+		Request:           &Request{Headers: map[string]string{":path": reqcommon.PathResponses}},
+		SchedulingRequest: scheduling,
+		// toolCallingSurface intentionally retains its zero-value chat surface,
+		// which is the production state when optional telemetry is disabled.
+	}
+
+	request.observeTopology2ToolCall([]byte(`{"output":[{"type":"function_call","name":"state_put","arguments":"{}"}]}`), true, "application/json")
+
+	require.True(t, request.ToolCallStarted)
+}
 
 const (
 	body = `

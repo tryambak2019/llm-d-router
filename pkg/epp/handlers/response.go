@@ -86,7 +86,17 @@ func (r *RequestContext) observeTopology2ToolCall(body []byte, endOfStream bool,
 		return
 	}
 	if r.topology2ToolDetector == nil {
-		detector, err := toolcalling.NewResponseDetector(r.toolCallingSurface, r.toolCallingResponseEventStream)
+		// Topology-2 observation is a control-plane requirement, independent of
+		// optional tool-calling telemetry. Resolve the API surface from the live
+		// request because toolCallingSurface is otherwise left at its zero value
+		// (chat completions) when telemetry is disabled.
+		surface := r.toolCallingSurface
+		if r.Request != nil {
+			if detected, ok := toolCallingAPIForPath(fwkrequest.GetRequestPath(r.Request.Headers)); ok {
+				surface = detected
+			}
+		}
+		detector, err := toolcalling.NewResponseDetector(surface, r.toolCallingResponseEventStream)
 		if err != nil {
 			return
 		}
