@@ -13,7 +13,7 @@
   "contention_window_seconds": 60,
   "coverage_gate": "all four Weka B0 draws must read and evict; all four C draws must act at least once; otherwise inconclusive",
   "decision_delay_seconds": 5,
-  "decision_rules_sha256": "996d598222c01115c631ee3e207b61dbdd998f40e78cf22f04aaaab9d0ba1f67",
+  "decision_rules_sha256": "397b2d355612e3964c5d4285b2ba4793c5e11c0dcd5d779a7526802c95021e39",
   "deployable_explicit_park_policy": "inconclusive until signal and route exist",
   "early_return_guard": "zero positive read excess versus B1 on first returns within one second of action",
   "exclusion_ids_sha256": "6f50c8151849916cf02ec8825e2c869d67073757c2c30e42ee7aa43338190f71",
