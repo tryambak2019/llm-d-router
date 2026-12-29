@@ -1,0 +1,23 @@
+{
+  "base_upstream_main_sha": "9af672e29aaf9f2d3d56ee301cadd74a8bdd1b14",
+  "selector_code_commit": "be810272c6040e3540e37286111d6b29df99de71",
+  "selection_freeze_commit": "0373666316b8d76886bfe79738412d8c18b199f9",
+  "protocol_freeze_commit": "1882f4b0000296b802fbf2177b0369ebfecaf5f6",
+  "exclusion_ids_sha256": "6f50c8151849916cf02ec8825e2c869d67073757c2c30e42ee7aa43338190f71",
+  "weka_selection_sha256": "692ac9cbddd175aa60f36e092009fbc8fca916c216e0a5d7d0bd78f192f2bd47",
+  "tracelab_selection_sha256": "e2cd364b99b40a92b9d2a7a63af4537620b16de82ec1b0529ed9c195cf0e9513",
+  "protocol_sha256": "e0f56414d3a099760f8297defafb4e69403f24102a8fb80006b2fe0ccaca59b4",
+  "aggregates_sha256": "bfcfbd25d92f5cd5ae7a2f8bc0ec9e38853e865a0468c24a179624425ca8c07d",
+  "turns_uncompressed_sha256": "1f113fe17aaccef2882bd192ba057cc580ec6561acdc18e9c845ee39c20e03bf",
+  "turns_gzip_sha256": "b0d6517ece4499831cac3553fd057288127be9485435caf842b4c1c1e1fe5e47",
+  "actions_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "decision_sha256": "9a516fa238e4ec2aad4620d50724f1e0ea6ace3c52414d00d03ee1cea90bd25b",
+  "cells_completed": 24,
+  "simulated_turns_across_arms": 5103,
+  "runner_errors": 0,
+  "weka_b0_reads_by_draw": [278528, 0, 0, 815104],
+  "weka_c_actions_by_draw": [0, 0, 0, 0],
+  "decision": "inconclusive: baseline reads absent in two Weka draws and action coverage absent in all Weka draws",
+  "selection_scope": "same whole traces and sessions as an already exposed local screen; reproducibility only",
+  "phase2_nomination": false
+}
