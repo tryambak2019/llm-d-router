@@ -1,0 +1,17 @@
+{
+  "actions_sha256": "fc42a277ec8aa09ed5cc91201e5e15f5dd5ac7b7cc89f1e28841c0d1a7bfd01f",
+  "aggregates_sha256": "417bdb9379b4b7caca58f16fde02287fa64b56ed5e5534bffd356322369882f1",
+  "analyzer_sha256": "3b0440ef36f4907c78485af385174684b6fe0173568d561853792b6e6c1a5ab4",
+  "cells_completed": 24,
+  "decision_sha256": "3cb97990702004e5c6616b56498dc0257daaafc0bac997eadb62d6ab2edcf7d9",
+  "exposure_sha256": "c5eaa056638720180fa093d7f2a6fac0018d394834e99aaa371e9322b0324c32",
+  "phase2_nomination": false,
+  "protocol_sha256": "9a276a2ff219796fec59c37b5ee3afff89a1896a87babb9f722990b53593c768",
+  "runner_errors": 0,
+  "runner_sha256": "bbe23a262ea766fa054d6390e21ae34642accad7961bb0c9bfb05df32534cc66",
+  "selection_sha256": "96f84a8f837bc7d101946af9bc686cf9694c7dbb0070e293fb444cb47aad1c74",
+  "selector_sha256": "8beb5ecef5917c5d7be7bb46e7b29c6fef0bd73f508a31905413d77c6a0a1352",
+  "simulated_turns_across_arms": 3441,
+  "source_study_commit": "d8f0a624a5d7a804609b487641cf33158a25a77a",
+  "turns_gzip_sha256": "5932d299649fde8d814712b26af280cc2ce07a770ba4dafa34096d98406a1475"
+}

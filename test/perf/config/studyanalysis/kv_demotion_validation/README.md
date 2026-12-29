@@ -13,6 +13,10 @@ The [frozen protocol](protocol.json) completed 24 paired CPU-tier cells and 5,10
 
 These eight Weka traces and eight TraceLab sessions were used in an earlier local screen. This run verifies the self-contained implementation and reproduces its measured fields; it is **not an independent validation draw**. The [audit](audit.json) pins the branch's source, selection, protocol, and output checksums. Raw [aggregates](aggregates.jsonl), [actions](actions.jsonl), and [compressed per-turn rows](turns.jsonl.gz) are retained. Decompress the per-turn file with `gzip -dc` for the analyzer.
 
+## Independent followup
+
+The [source-only followup selection](followup/selection.json) excluded all inspected traces and sessions before its paired comparison. Its [protocol](followup/protocol.json) fixed a decision-time pressure rule, capacity, and margins after exploratory qualification. The [followup result](followup/README.md) completed 24 cells and 3,441 simulated turns with zero runner errors. C acted in two Weka draws and increased storage reads versus both B0 and B1 in each. The other two Weka draws lacked the required pressure or action coverage. The frozen decision is **inconclusive** and nominates no live trial.
+
 ## Inputs and rule
 
 The primary [Weka manifest](weka_selection.json) selects whole traces from [SemiAnalysis CC Traces - Weka](https://huggingface.co/datasets/semianalysisai/cc-traces-weka-062126-256k), revision `8fecd2fc56694469f758f0afbbb6335ad3043740`, source SHA-256 `e39cd2ff3eba21d4a3664be51da743ac3d2149a1933898cafc7bfeac8147eeef`, Apache-2.0. The source-only [selector](public_selection.py) requires 20–1,000 model requests, a maximum prompt of at least 100,000 tokens, and last completion by 360,000 source seconds. The [TraceLab manifest](tracelab_selection.json) uses v0.0.2, source SHA-256 `11ce51ec0a25e3d1d95b025bca2f7d1647e47571eb7cc968acd5fc64d4b4fb65`. Credit: [TraceLab, SyFI Lab, University of Washington](https://tracelab.cs.washington.edu), under its [dataset license](https://github.com/uw-syfi/TraceLab/blob/main/LICENSE-DATASET.md).
@@ -23,4 +27,4 @@ The [runner](paired_cpu_screen.py) uses the pinned official CPU and filesystem-t
 
 ## Scope
 
-Weka request completion is a park proxy. The manager-level completion event does not establish a runtime park signal or live request-free action route. GPU movement, routing, device-level NVMe bytes, and resumed-turn TTFT were not measured. This selection does not reproduce Cong and Capri's R12 configuration or exact sessions. A new policy decision requires a freshly frozen independent selection with baseline storage pressure and candidate action coverage. A live trial also requires the verified signal, action route, engine, deployment, reset procedure, and numeric thresholds.
+Weka request completion is a park proxy. The manager-level completion event does not establish a runtime park signal or live request-free action route. GPU movement, routing, device-level NVMe bytes, and resumed-turn TTFT were not measured. Neither selection reproduces Cong and Capri's R12 configuration or exact sessions. A new policy decision requires independent baseline storage pressure and candidate action coverage. A live trial also requires the verified signal, action route, engine, deployment, reset procedure, and numeric thresholds.

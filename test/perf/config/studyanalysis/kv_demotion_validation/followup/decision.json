@@ -1,0 +1,129 @@
+{
+  "action_count": 12,
+  "checks": null,
+  "comparisons": [
+    {
+      "b0_evictions": 998,
+      "b0_read_bytes": 409600,
+      "b0_write_bytes": 2306048,
+      "b1_read_bytes": 1110016,
+      "c_actions": 8,
+      "c_affected_bytes": 1720320,
+      "c_read_bytes": 2805760,
+      "c_write_bytes": 2306048,
+      "dataset": "Weka",
+      "draw": 0,
+      "requests": 314
+    },
+    {
+      "b0_evictions": 207,
+      "b0_read_bytes": 372736,
+      "b0_write_bytes": 999424,
+      "b1_read_bytes": 372736,
+      "c_actions": 4,
+      "c_affected_bytes": 1630208,
+      "c_read_bytes": 1572864,
+      "c_write_bytes": 999424,
+      "dataset": "Weka",
+      "draw": 1,
+      "requests": 78
+    },
+    {
+      "b0_evictions": 120,
+      "b0_read_bytes": 0,
+      "b0_write_bytes": 1015808,
+      "b1_read_bytes": 0,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 0,
+      "c_write_bytes": 1015808,
+      "dataset": "Weka",
+      "draw": 2,
+      "requests": 324
+    },
+    {
+      "b0_evictions": 329,
+      "b0_read_bytes": 208896,
+      "b0_write_bytes": 1638400,
+      "b1_read_bytes": 208896,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 208896,
+      "c_write_bytes": 1638400,
+      "dataset": "Weka",
+      "draw": 3,
+      "requests": 115
+    },
+    {
+      "b0_evictions": 0,
+      "b0_read_bytes": 0,
+      "b0_write_bytes": 376832,
+      "b1_read_bytes": 0,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 0,
+      "c_write_bytes": 376832,
+      "dataset": "TraceLab",
+      "draw": 0,
+      "requests": 101
+    },
+    {
+      "b0_evictions": 0,
+      "b0_read_bytes": 0,
+      "b0_write_bytes": 385024,
+      "b1_read_bytes": 0,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 0,
+      "c_write_bytes": 385024,
+      "dataset": "TraceLab",
+      "draw": 1,
+      "requests": 87
+    },
+    {
+      "b0_evictions": 0,
+      "b0_read_bytes": 0,
+      "b0_write_bytes": 1683456,
+      "b1_read_bytes": 0,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 0,
+      "c_write_bytes": 1683456,
+      "dataset": "TraceLab",
+      "draw": 2,
+      "requests": 66
+    },
+    {
+      "b0_evictions": 0,
+      "b0_read_bytes": 0,
+      "b0_write_bytes": 307200,
+      "b1_read_bytes": 0,
+      "c_actions": 0,
+      "c_affected_bytes": 0,
+      "c_read_bytes": 0,
+      "c_write_bytes": 307200,
+      "dataset": "TraceLab",
+      "draw": 3,
+      "requests": 62
+    }
+  ],
+  "harm": {
+    "early_return_extra_read_bytes": 454656,
+    "other_session_b1_read_bytes": 450560,
+    "other_session_c_read_bytes": 0
+  },
+  "live_nvme_bytes": "unmeasured",
+  "live_park_signal": "unverified",
+  "phase2_nomination": false,
+  "request_free_action_route": "unverified",
+  "resumed_turn_ttft": "unmeasured",
+  "runner_errors": 0,
+  "simulated_turns_across_arms": 3441,
+  "status": "inconclusive: frozen pressure and action coverage gate failed",
+  "weka_coverage_by_draw": [
+    true,
+    true,
+    false,
+    false
+  ]
+}

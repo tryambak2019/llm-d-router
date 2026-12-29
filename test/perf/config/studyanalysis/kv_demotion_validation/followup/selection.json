@@ -1,0 +1,49 @@
+{
+  "basis": "whole inputs selected by source metadata and SHA-256 order; no tier outcomes",
+  "draws": {
+    "TraceLab": [
+      [
+        "857a1e173c40aa470b36cca05f70f5b0336541ff2dcddad1760a79f7e793ee26",
+        "5d1d46936f56c1e91c0605800fe8daebbc8ab33afc88dc3e871e7805bf193563"
+      ],
+      [
+        "da50f732e2d218a0e854f9619a915f37b205c6fa4babfc77ecedeae31850239c",
+        "fa308b1971e07d100e869524bfc4645a209efec3b4f561e3c202a1c0159fa512"
+      ],
+      [
+        "680bcbf4c36326fcb620a720835a0e9bb528c91c9dabb5e048ec3c18e38e5e04",
+        "286fad263d663e1a993870fc3594980cdfc1ec277feb61378be49c91dd39c743"
+      ],
+      [
+        "46a6d2534099db7353aeef540a8cad464de3c6f0a616b43fa4359b825660ea2e",
+        "90b9c63eda6dff141fe94c049362430ca1962c98aba5b24b17aea8623bcfd844"
+      ]
+    ],
+    "Weka": [
+      [
+        "a9b39cbeb50c38260cc5a06b457f500586a2",
+        "4ba38d0b213f0aeab695e16da9c91635a817"
+      ],
+      [
+        "a4b26361c3ccfc9b3478769097bb34565074",
+        "b72ae592a43643a2c1a7a1381abad6cd93a2"
+      ],
+      [
+        "af6b2fe9201b7c425aefcc0bda69fd0ebf23",
+        "7876a142592adb1fa7263e9fb602cd0705ff"
+      ],
+      [
+        "eb48065aa2cf46f6ce889f1e561a27136768",
+        "77cfef0760bda37fb6f8829cebd9a7871aa5"
+      ]
+    ]
+  },
+  "eligible_uninspected": {
+    "TraceLab": 2335,
+    "Weka": 14
+  },
+  "exposure_sha256": "c5eaa056638720180fa093d7f2a6fac0018d394834e99aaa371e9322b0324c32",
+  "seed": "5330-2026-12-29-source-only-holdout",
+  "tracelab_source_sha256": "11ce51ec0a25e3d1d95b025bca2f7d1647e47571eb7cc968acd5fc64d4b4fb65",
+  "weka_source_sha256": "e39cd2ff3eba21d4a3664be51da743ac3d2149a1933898cafc7bfeac8147eeef"
+}

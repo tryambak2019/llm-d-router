@@ -1,0 +1,66 @@
+{
+  "action_budget_window_seconds": 60,
+  "arms": [
+    "B0 ordinary LRU",
+    "B1 retain lease",
+    "C retain lease plus delayed invalidate"
+  ],
+  "capacity_chunks": {
+    "TraceLab": 1024,
+    "Weka": 128
+  },
+  "chunk_bytes": 4096,
+  "contention_window_seconds": 60,
+  "coverage_gate": "each Weka B0 draw has reads and evictions; each Weka C draw acts; otherwise inconclusive",
+  "decision_delay_seconds": 5,
+  "early_return_extra_read_bytes_limit": 0,
+  "initial_state": "fresh empty official CPU manager and filesystem tier per arm",
+  "input_adapter_sha256": "3de76c521262f99f8e0d3effbfd0c7fd3be186cbc4cc11461fe5cc102e70ab2e",
+  "io_timeout_seconds": 10,
+  "lease_ttl_seconds": 60,
+  "manager_driver_sha256": "ee4c0231d9294c1c13752d6b9516e366d4a8b8dd6de2ca183413c46416110007",
+  "max_action_chunks": 128,
+  "max_actions_per_window": 16,
+  "maximum_other_session_read_increase_fraction": 0.02,
+  "maximum_write_increase_fraction": 0.05,
+  "minimum_read_reduction_vs_b0_and_b1_fraction": 0.05,
+  "minimum_recent_evictions": 1,
+  "minimum_recent_read_bytes": 4096,
+  "official_vllm_sha": "32a5b8bc8b30fc18d3874560309a08ce29b8eaa0",
+  "post_freeze_changes": "no selection, policy, capacity, or margin changes after paired outcomes; failed and incomplete cells remain in the result",
+  "runner_sha256": "bbe23a262ea766fa054d6390e21ae34642accad7961bb0c9bfb05df32534cc66",
+  "schedule_sha256": {
+    "TraceLab": {
+      "0": "dba3d6ffcde4e224fc20e99ebdf4126603f69081689c58169ae378df3754b5ce",
+      "1": "befd88a119bf716b7342424d4ad130f130cc501ae4ecc4acd6ef690d48c0d0ee",
+      "2": "c0792f61c9d570bb4ddae8133613fbf76f97c8b98cc8e53b38e347a8dfbaf2b3",
+      "3": "c0008c434c32197bfbba4d3e88cf655bdb0d14aa5364562b09118e571962f604"
+    },
+    "Weka": {
+      "0": "75c17758a2fab5dfd947753ee153d5ccdd4e013ef8056032c3fb31d636b7970a",
+      "1": "c6b2a08645c142970c67f38628686e0d5884a34b6a2cf298509652f7f3925817",
+      "2": "3c202ac359454a59c18f0550f93fe0062945302c69154bb2d5319324d9764ec2",
+      "3": "96ff0a8209a1b6bae6fb9040911b18beffae5dc4331ae9c386b93eacab56d586"
+    }
+  },
+  "selection_sha256": "96f84a8f837bc7d101946af9bc686cf9694c7dbb0070e293fb444cb47aad1c74",
+  "selector_sha256": "8beb5ecef5917c5d7be7bb46e7b29c6fef0bd73f508a31905413d77c6a0a1352",
+  "signal": "Weka completion proxy; no observed live park signal",
+  "source_study_commit": "d8f0a624a5d7a804609b487641cf33158a25a77a",
+  "status": "frozen_before_paired_comparison",
+  "tracelab_read_guard": "C reads no more than B0 in each draw",
+  "turn_count_per_draw": {
+    "TraceLab": {
+      "0": 101,
+      "1": 87,
+      "2": 66,
+      "3": 62
+    },
+    "Weka": {
+      "0": 314,
+      "1": 78,
+      "2": 324,
+      "3": 115
+    }
+  }
+}
