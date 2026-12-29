@@ -83,6 +83,7 @@ import (
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/dataproducer/tokenizer"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/forwardtokens"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/headerstamp"
+	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/kvinputs"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/anthropic"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/openai"
 	"github.com/llm-d/llm-d-router/pkg/epp/framework/plugins/requesthandling/parsers/passthrough"
@@ -165,6 +166,7 @@ func registerInTreePlugins() {
 	// request control pre-request handlers
 	// Alpha
 	fwkplugin.Register(headerstamp.PluginType, fwkplugin.StabilityAlpha, headerstamp.Factory)
+	fwkplugin.Register(kvinputs.PluginType, fwkplugin.StabilityAlpha, kvinputs.Factory)
 
 	// request control response-received handlers
 	// Alpha

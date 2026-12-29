@@ -44,6 +44,7 @@ import (
 // plugin read the request body, and turns off the latency predictor call of
 // predicted-latency-producer. Parameters reference another plugin by its type.
 var bodylessTestParameters = map[string]string{
+	"kv-input-observer":                 `{"cpuScalarKey":"cpu_kv_resident_fraction","profileStage":"primary","maxAgeSeconds":5}`,
 	"attributes-producer":               `{"attributeKeys": ["model"]}`,
 	"context-length-aware":              `{"enableFiltering": true, "includeMaxOutputTokens": true}`,
 	"cross-band-fairness-policy":        `{"activationThreshold": 0.5}`,
