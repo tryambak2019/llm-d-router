@@ -12,6 +12,7 @@ from tier_inputs import tracelab_turns, weka_turns
 
 
 BASE_MAIN_COMMIT = "9af672e29aaf9f2d3d56ee301cadd74a8bdd1b14"
+SELECTOR_CODE_COMMIT = "be810272c6040e3540e37286111d6b29df99de71"
 
 
 def freeze(study_dir, weka_source, tracelab_source, vllm_source, output, selection_commit):
@@ -27,7 +28,7 @@ def freeze(study_dir, weka_source, tracelab_source, vllm_source, output, selecti
     for manifest in manifests.values():
         if (manifest["selector_sha256"] != selector_hash or
                 manifest["exclusion_ids_sha256"] != exclusion_hash or
-                manifest["selector_commit"] != selection_commit):
+                manifest["selector_commit"] != SELECTOR_CODE_COMMIT):
             raise ValueError("selection provenance mismatch")
     schedules, counts = {}, {}
     for dataset, name, source in (("Weka", "weka_selection.json", weka_source),
