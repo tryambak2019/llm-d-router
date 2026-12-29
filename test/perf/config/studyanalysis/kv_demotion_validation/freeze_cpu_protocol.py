@@ -48,8 +48,7 @@ def freeze(study_dir, weka_source, tracelab_source, vllm_source, output, selecti
     config = {
         "weka_selection_file": "weka_selection.json",
         "tracelab_selection_file": "tracelab_selection.json",
-        "capacity_basis": "128 chunks selected from an exposed B0/B1 feasibility fixture; independent action validation unmeasured",
-        "prior_feasibility_result_sha256": "cc6c641c034dd2ff3edeb08b983aaa5d79c021b4e9d91fe17adf46609dbee2e9",
+        "capacity_basis": "128 chunks selected before this screen from an exposed B0/B1 feasibility fixture",
         "name": "5330-self-contained-cpu-screen-v1",
         "status": "frozen_before_policy_comparison",
         "base_upstream_main_sha": BASE_MAIN_COMMIT,

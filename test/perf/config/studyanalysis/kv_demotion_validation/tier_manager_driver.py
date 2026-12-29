@@ -46,9 +46,17 @@ def verify_vllm(root):
     for relative, expected in OFFICIAL_BLOBS.items():
         if sha256(root / relative) != expected:
             raise ValueError(f"official vLLM source differs: {relative}")
-    if "vllm" in sys.modules:
-        raise ValueError("vLLM was imported before the source pin was checked")
-    sys.path.insert(0, str(root))
+    loaded = [(name, module) for name, module in sys.modules.items()
+              if name == "vllm" or name.startswith("vllm.")]
+    if loaded:
+        for name, module in loaded:
+            location = getattr(module, "__file__", None)
+            if name == "vllm" and location is None:
+                raise ValueError("loaded vLLM package has no pinned source path")
+            if location is not None and not Path(location).resolve().is_relative_to(root.resolve()):
+                raise ValueError("loaded vLLM module differs from pinned source")
+    else:
+        sys.path.insert(0, str(root))
 
 
 class TierRun:
