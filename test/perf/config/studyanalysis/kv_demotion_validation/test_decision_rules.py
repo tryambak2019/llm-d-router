@@ -1,9 +1,12 @@
 """Decision and pairing tests for the independent CPU screen."""
 
 import copy
+import json
+from pathlib import Path
+import tempfile
 import unittest
 
-from decision_rules import analyze
+from decision_rules import analyze, load_jsonl
 
 
 RULE = {"chunk_bytes": 4096, "other_session_window_seconds": 60,
@@ -34,6 +37,12 @@ def fixture():
 
 
 class AnalysisTest(unittest.TestCase):
+    def test_jsonl_loader_reads_frozen_rows(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "rows.jsonl"
+            path.write_text(json.dumps({"arm": "B0"}) + "\n")
+            self.assertEqual(load_jsonl(path), [{"arm": "B0"}])
+
     def test_candidate_advances_only_on_all_paired_checks(self):
         aggregates, turns = fixture()
         self.assertEqual(analyze(aggregates, turns, [], RULE)["status"],
