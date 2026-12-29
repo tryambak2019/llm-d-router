@@ -1,0 +1,98 @@
+{
+  "arrival_rule": "native source timestamps; preserve overlapping Weka subagents",
+  "credit": "TraceLab (SyFI Lab, University of Washington)",
+  "draw_count": 4,
+  "draws": [
+    {
+      "draw": 0,
+      "sessions": [
+        {
+          "max_input_tokens": 102064,
+          "rounds": 59,
+          "session_sha256": "129dceb0d7c1e1095be3118baabcb38defe3982f9615471a9b3422145b4516ad",
+          "tool_rounds": 40
+        },
+        {
+          "max_input_tokens": 58973,
+          "rounds": 22,
+          "session_sha256": "a50e5dc465be60d5e295edb7c4cfd57a920ced990c10fb0bf140d9d63da3e201",
+          "tool_rounds": 19
+        }
+      ]
+    },
+    {
+      "draw": 1,
+      "sessions": [
+        {
+          "max_input_tokens": 64069,
+          "rounds": 55,
+          "session_sha256": "8edab9cdbfe35c5cc5afdc40e3ba87b3f3cded283f13befcd06bdc66634ec71b",
+          "tool_rounds": 50
+        },
+        {
+          "max_input_tokens": 91396,
+          "rounds": 66,
+          "session_sha256": "e7d69ea32cee93adf583cea5411804c59975baa9f55c10fca82663a79383b6eb",
+          "tool_rounds": 65
+        }
+      ]
+    },
+    {
+      "draw": 2,
+      "sessions": [
+        {
+          "max_input_tokens": 76201,
+          "rounds": 31,
+          "session_sha256": "356166c1f83c8d83239ffdd62d8b2c272d30caf673cd66b44f4007c057fe2832",
+          "tool_rounds": 30
+        },
+        {
+          "max_input_tokens": 168466,
+          "rounds": 91,
+          "session_sha256": "f3d53670bf235fa70b00fd825bf6a7c307f9375cbe6e07e2d02afff087041672",
+          "tool_rounds": 88
+        }
+      ]
+    },
+    {
+      "draw": 3,
+      "sessions": [
+        {
+          "max_input_tokens": 123169,
+          "rounds": 66,
+          "session_sha256": "9bac2ab54d21b046e224d253e6c2e844bf54ad9af4996ab402fd8b92927ea616",
+          "tool_rounds": 66
+        },
+        {
+          "max_input_tokens": 166609,
+          "rounds": 56,
+          "session_sha256": "68c99dd23229d1350d63533011f5133cc4f16e3ffbe3ee0dc32cb54bd5cdf56c",
+          "tool_rounds": 52
+        }
+      ]
+    }
+  ],
+  "eligible_unused_session_count": 2343,
+  "excluded_session_count": 24,
+  "exclusion_ids_sha256": "6f50c8151849916cf02ec8825e2c869d67073757c2c30e42ee7aa43338190f71",
+  "inclusion_rule": {
+    "has_tool_round": true,
+    "maximum_duration_seconds": 36000,
+    "maximum_rounds": 100,
+    "minimum_rounds": 20,
+    "whole_session": true
+  },
+  "initial_state": "fresh empty CPU and filesystem tiers per arm",
+  "items_per_draw": 2,
+  "license_url": "https://github.com/uw-syfi/TraceLab/blob/main/LICENSE-DATASET.md",
+  "max_rounds_cap": null,
+  "name": "tracelab-scheduler-holdout-v1",
+  "pause_cap_seconds": null,
+  "selection_seed": "5330-scheduler-holdout-2026-12-28",
+  "selector_commit": "be810272c6040e3540e37286111d6b29df99de71",
+  "selector_sha256": "350ae33d3afa949d4e2b4da2631605cd37a31f794a2505e59d457e086f0cfee7",
+  "source": "uw-syfi/TraceLab syfi_coding_trace.jsonl.gz",
+  "source_license": "CC BY 4.0",
+  "source_release": "v0.0.2",
+  "source_sha256": "11ce51ec0a25e3d1d95b025bca2f7d1647e47571eb7cc968acd5fc64d4b4fb65"
+}
